@@ -1,3 +1,4 @@
+
 "use client"
 
 import { createExam } from "@/app/actions/exam"
@@ -23,37 +24,55 @@ type Props = {
       isCorrect: boolean
     }[]
   }[]
+  assessmentComponents: {
+    id: number
+    name: string
+    classId: number
+    subjectId: number
+    maxScore: number
+    weightPercentage: number
+  }[]
 }
 
 export default function CreateExam({
   classes,
   subjects,
   bankQuestions,
+  assessmentComponents,
 }: Props) {
   const [classId, setClassId] = useState("")
   const [subjectId, setSubjectId] = useState("")
+  const [assessmentComponentId, setAssessmentComponentId] = useState("")
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<number[]>([])
-  console.log("QUESTION BANK RECEIVED:", bankQuestions)
-  console.log("SELECTED CLASS:", classId)
-  console.log("SELECTED SUBJECT:", subjectId)
+
   const filteredQuestions = bankQuestions.filter(
     (question) =>
       Number(question.classId) === Number(classId) &&
       Number(question.subjectId) === Number(subjectId)
   )
 
-  console.log("ALL BANK QUESTIONS:", JSON.stringify(bankQuestions, null, 2))
+  const filteredComponents = assessmentComponents.filter(
+    (item) =>
+      item.classId === Number(classId) &&
+      item.subjectId === Number(subjectId)
+  )
 
-  console.log("AVAILABLE CLASSES:", JSON.stringify(classes, null, 2))
-
-  console.log("FILTERED QUESTIONS:", JSON.stringify(filteredQuestions, null, 2))
+  const selectedComponent = filteredComponents.find(
+    (item) => item.id === Number(assessmentComponentId)
+  )
 
   const selectedMarks = bankQuestions
     .filter((question) => selectedQuestionIds.includes(question.id))
     .reduce((total, question) => total + question.marks, 0)
 
   const isFormValid =
-    classId !== "" && subjectId !== "" && selectedQuestionIds.length > 0
+    classId !== "" &&
+    subjectId !== "" &&
+    assessmentComponentId !== "" &&
+    selectedQuestionIds.length > 0 &&
+    selectedComponent !== undefined &&
+    selectedMarks > 0 &&
+    selectedMarks <= selectedComponent.maxScore
 
   const toggleQuestion = (questionId: number) => {
     setSelectedQuestionIds((current) =>
@@ -67,7 +86,9 @@ export default function CreateExam({
     e.preventDefault()
 
     if (!isFormValid) {
-      alert("Please select a class, subject and at least one question.")
+      alert(
+        "Please select a class, subject, assessment component and questions. The selected marks must not exceed the component allocation."
+      )
       return
     }
 
@@ -136,6 +157,7 @@ export default function CreateExam({
               onChange={(e) => {
                 setClassId(e.target.value)
                 setSelectedQuestionIds([])
+                setAssessmentComponentId("")
               }}
               required
             >
@@ -159,6 +181,7 @@ export default function CreateExam({
               onChange={(e) => {
                 setSubjectId(e.target.value)
                 setSelectedQuestionIds([])
+                setAssessmentComponentId("")
               }}
               required
             >
@@ -170,6 +193,39 @@ export default function CreateExam({
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <Label htmlFor="assessmentComponentId">
+              Assessment Component
+            </Label>
+
+            <select
+              id="assessmentComponentId"
+              name="assessmentComponentId"
+              value={assessmentComponentId}
+              onChange={(e) => setAssessmentComponentId(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2"
+              disabled={!classId || !subjectId}
+              required
+            >
+              <option value="">Select Component</option>
+
+              {filteredComponents.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} — {item.maxScore} marks (
+                  {item.weightPercentage}%)
+                </option>
+              ))}
+            </select>
+
+            {selectedComponent && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                This component allows up to {selectedComponent.maxScore} marks.
+                The system will check the remaining allocation when you create
+                the exam.
+              </p>
+            )}
           </div>
 
           <div className="space-y-3 md:col-span-2">
@@ -220,6 +276,13 @@ export default function CreateExam({
               {" · "}
               Total: {selectedMarks} marks
             </p>
+
+            {selectedComponent && selectedMarks > selectedComponent.maxScore && (
+              <p className="text-sm text-destructive">
+                Selected questions exceed this component's maximum allocation
+                of {selectedComponent.maxScore} marks.
+              </p>
+            )}
           </div>
 
           <div className="md:col-span-2">

@@ -1,4 +1,3 @@
-
 import Image from "next/image"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
@@ -40,7 +39,10 @@ export default function HomePage() {
 
         {/* Header */}
         <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
-          <Link href="/" className="text-2xl font-extrabold tracking-tight text-white">
+          <Link
+            href="/"
+            className="text-2xl font-extrabold tracking-tight text-white"
+          >
             Ace<span className="text-cyan-400">-Schools</span>
           </Link>
 
@@ -69,7 +71,7 @@ export default function HomePage() {
               Smart School Management Platform
             </p>
 
-            <h1 className="text-4xl font-extrabold leading-tight tracking-tight text-white md:text-6xl">
+            <h1 className="text-4xl leading-tight font-extrabold tracking-tight text-white md:text-6xl">
               One platform.
               <br />
               A better way to
@@ -79,12 +81,16 @@ export default function HomePage() {
 
             <p className="max-w-xl text-lg leading-8 text-slate-200">
               Simplify school administration, manage students and teachers,
-              conduct examinations and organise academic results with Ace-Schools.
+              conduct examinations and organise academic results with
+              Ace-Schools.
             </p>
 
             <div className="flex flex-wrap gap-4 pt-2">
               <Link href="/login">
-                <Button size="lg" className="bg-cyan-500 px-8 text-slate-950 hover:bg-cyan-400">
+                <Button
+                  size="lg"
+                  className="bg-cyan-500 px-8 text-slate-950 hover:bg-cyan-400"
+                >
                   Access Your Account
                 </Button>
               </Link>
@@ -132,9 +138,7 @@ export default function HomePage() {
                 {feature.title}
               </h3>
 
-              <p className="leading-7 text-slate-600">
-                {feature.description}
-              </p>
+              <p className="leading-7 text-slate-600">{feature.description}</p>
             </article>
           ))}
         </div>
@@ -142,9 +146,7 @@ export default function HomePage() {
 
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-slate-50 px-6 py-8 text-center">
-        <p className="font-semibold text-slate-700">
-          Ace-Schools
-        </p>
+        <p className="font-semibold text-slate-700">Ace-Schools</p>
         <p className="mt-2 text-sm text-slate-500">
           A smarter approach to school management and examinations.
         </p>

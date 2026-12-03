@@ -127,7 +127,6 @@ async function validateClassAndSubject(
   }
 }
 
-
 export async function createBankQuestion(input: QuestionInput) {
   const user = await getAuthorizedTeacher()
   const options = validateQuestionInput(input)
@@ -191,7 +190,6 @@ export async function createBankQuestion(input: QuestionInput) {
     questionId: result.id,
   }
 }
-
 
 export async function updateBankQuestion(
   questionId: number,
@@ -334,7 +332,6 @@ type BulkQuestionImportInput = {
   subjectId: number
 }
 
-
 export async function importBankQuestions(input: BulkQuestionImportInput) {
   const user = await getAuthorizedTeacher()
 
@@ -376,6 +373,7 @@ export async function importBankQuestions(input: BulkQuestionImportInput) {
           data: {
             questionText: question.questionText,
             questionType: "OBJECTIVE",
+
             marks: question.marks,
             schoolId: user.schoolId,
             classId: input.classId,
@@ -430,8 +428,6 @@ export async function importBankQuestions(input: BulkQuestionImportInput) {
   }
 }
 
-
-
 export async function extractDocxText(formData: FormData) {
   await getAuthorizedTeacher()
 
@@ -470,4 +466,3 @@ export async function extractDocxText(formData: FormData) {
     throw new Error("Unable to extract text from this Word document.")
   }
 }
-

@@ -1,5 +1,6 @@
 "use server"
 
+import { Prisma } from "@/lib/generated/prisma/client"
 import { QUESTION_BANKS } from "@/lib/question_banks"
 import { auth } from "@/auth"
 import { loadQuestions } from "@/lib/question-loader"
@@ -329,6 +330,17 @@ export async function submitExam(data: SubmitExamInput) {
 
   const GRACE_PERIOD_MS = 15 * 1000
 
+  const studentRecord = await prisma.student.findUnique({
+    where: { userId },
+    select: { id: true },
+  })
+
+  if (!studentRecord) {
+    throw new Error("Student record not found.")
+  }
+
+  const studentId = studentRecord.id
+
   // Return a minimal response if this attempt was already submitted.
   async function getExistingResult() {
     const attempt = await prisma.examAttempt.findUnique({
@@ -357,17 +369,6 @@ export async function submitExam(data: SubmitExamInput) {
       attemptId: attempt.id,
     }
   }
-
-  const studentRecord = await prisma.student.findUnique({
-    where: { userId },
-    select: { id: true },
-  })
-
-  if (!studentRecord) {
-    throw new Error("Student record not found.")
-  }
-
-  const studentId = studentRecord.id
 
   try {
     return await prisma.$transaction(
@@ -527,15 +528,31 @@ export async function submitExam(data: SubmitExamInput) {
           })),
         })
 
-        const percentage = totalMarks === 0 ? 0 : (score / totalMarks) * 100
+        // Calculate the student's percentage, rounded to two decimals.
+        const percentage =
+          totalMarks === 0
+            ? 0
+            : Number(((score / totalMarks) * 100).toFixed(2))
 
-        let grade = "F"
+        // Retrieve the grading scale configured by this student's school.
+        const gradingScale = await tx.gradingScale.findFirst({
+          where: {
+            schoolId: student.schoolId,
+            minPercentage: { lte: percentage },
+            maxPercentage: { gte: percentage },
+          },
+          orderBy: {
+            sortOrder: "asc",
+          },
+        })
 
-        if (percentage >= 70) grade = "A"
-        else if (percentage >= 60) grade = "B"
-        else if (percentage >= 50) grade = "C"
-        else if (percentage >= 45) grade = "D"
-        else if (percentage >= 40) grade = "E"
+        if (!gradingScale) {
+          throw new Error(
+            `No grading scale matches ${percentage}%. Ask your school administrator to check the grading configuration.`
+          )
+        }
+
+        const grade = gradingScale.grade
 
         const result = await tx.result.create({
           data: {
@@ -686,11 +703,13 @@ export async function createExam(formData: FormData) {
   const durationMinutes = Number(formData.get("durationMinutes"))
   const classId = Number(formData.get("classId"))
   const subjectId = Number(formData.get("subjectId"))
+  const assessmentComponentId = Number(formData.get("assessmentComponentId"))
 
   const bankQuestionIds = formData
     .getAll("bankQuestionIds")
     .map((value) => Number(value))
 
+  // Validate required text fields.
   if (
     typeof title !== "string" ||
     !title.trim() ||
@@ -702,6 +721,7 @@ export async function createExam(formData: FormData) {
     throw new Error("Please provide all required exam details.")
   }
 
+  // Validate numeric fields and question selection.
   if (
     !Number.isInteger(durationMinutes) ||
     durationMinutes <= 0 ||
@@ -709,21 +729,32 @@ export async function createExam(formData: FormData) {
     classId <= 0 ||
     !Number.isInteger(subjectId) ||
     subjectId <= 0 ||
+    !Number.isInteger(assessmentComponentId) ||
+    assessmentComponentId <= 0 ||
     bankQuestionIds.length === 0 ||
-    bankQuestionIds.some((id) => !Number.isInteger(id) || id <= 0) ||
+    bankQuestionIds.some(
+      (questionId) => !Number.isInteger(questionId) || questionId <= 0
+    ) ||
     new Set(bankQuestionIds).size !== bankQuestionIds.length
   ) {
     throw new Error("Invalid exam details or question selection.")
   }
 
+  // Confirm that the class and subject exist.
   const [classRecord, subjectRecord] = await Promise.all([
     prisma.class.findUnique({
       where: { id: classId },
-      select: { id: true, schoolId: true },
+      select: {
+        id: true,
+        schoolId: true,
+      },
     }),
     prisma.subject.findUnique({
       where: { id: subjectId },
-      select: { id: true, schoolId: true },
+      select: {
+        id: true,
+        schoolId: true,
+      },
     }),
   ])
 
@@ -735,12 +766,14 @@ export async function createExam(formData: FormData) {
     throw new Error("Class and subject must belong to the same school.")
   }
 
+  // SCHOOL_ADMIN can only create exams for their own school.
   if (role === "SCHOOL_ADMIN") {
     if (!schoolId || classRecord.schoolId !== schoolId) {
       throw new Error("You can only create exams for your own school.")
     }
   }
 
+  // TEACHER must be assigned to the selected class and subject.
   if (role === "TEACHER") {
     const teacherId = Number(id)
 
@@ -763,9 +796,63 @@ export async function createExam(formData: FormData) {
     }
   }
 
+  // Get the school's current academic session.
+  const activeSession = await prisma.academicSession.findFirst({
+    where: {
+      schoolId: classRecord.schoolId,
+      isCurrent: true,
+    },
+    select: {
+      id: true,
+    },
+  })
+
+  if (!activeSession) {
+    throw new Error("There is no active academic session for this school.")
+  }
+
+  // Get the current term belonging to that session.
+  const activeTerm = await prisma.academicTerm.findFirst({
+    where: {
+      schoolId: classRecord.schoolId,
+      sessionId: activeSession.id,
+      isCurrent: true,
+    },
+    select: {
+      id: true,
+    },
+  })
+
+  if (!activeTerm) {
+    throw new Error("There is no active academic term for this school.")
+  }
+
+  // Verify that the selected assessment component belongs
+  // to this school, class, subject, session and term.
+  const assessmentComponent = await prisma.assessmentComponent.findFirst({
+    where: {
+      id: assessmentComponentId,
+      schoolId: classRecord.schoolId,
+      classId,
+      subjectId,
+      sessionId: activeSession.id,
+      termId: activeTerm.id,
+      isActive: true,
+    },
+  })
+
+  if (!assessmentComponent) {
+    throw new Error(
+      "The selected assessment component is invalid or does not belong to this class, subject and current term."
+    )
+  }
+
+  // Retrieve the selected questions from the database question bank.
   const bankQuestions = await prisma.bankQuestion.findMany({
     where: {
-      id: { in: bankQuestionIds },
+      id: {
+        in: bankQuestionIds,
+      },
       schoolId: classRecord.schoolId,
       classId,
       subjectId,
@@ -773,7 +860,9 @@ export async function createExam(formData: FormData) {
     },
     include: {
       options: {
-        orderBy: { optionOrder: "asc" },
+        orderBy: {
+          optionOrder: "asc",
+        },
       },
     },
   })
@@ -784,6 +873,7 @@ export async function createExam(formData: FormData) {
     )
   }
 
+  // Every objective question must have options and a correct answer.
   if (
     bankQuestions.some(
       (question) =>
@@ -796,6 +886,7 @@ export async function createExam(formData: FormData) {
     )
   }
 
+  // Calculate the total marks from the selected questions.
   const totalMarks = bankQuestions.reduce(
     (total, question) => total + question.marks,
     0
@@ -805,12 +896,50 @@ export async function createExam(formData: FormData) {
     throw new Error("The selected questions have invalid total marks.")
   }
 
+  // Each CBT exam can use part of the component allocation.
+  // Combined CBT and manual usage is checked inside the transaction.
+  const componentMaxScore = Number(assessmentComponent.maxScore)
+
+  // Preserve the order in which questions were selected.
   const orderedQuestions = bankQuestionIds.map((questionId) =>
     bankQuestions.find((question) => question.id === questionId)!
   )
 
+  // Create the exam and copy its questions/options in one transaction.
   await prisma.$transaction(
     async (tx) => {
+      // Calculate how much of this component has already been allocated.
+      const [cbtUsage, manualUsage] = await Promise.all([
+        tx.exam.aggregate({
+          where: {
+            assessmentComponentId: assessmentComponent.id,
+          },
+          _sum: {
+            totalMarks: true,
+          },
+        }),
+        tx.manualExam.aggregate({
+          where: {
+            assessmentComponentId: assessmentComponent.id,
+          },
+          _sum: {
+            totalMarks: true,
+          },
+        }),
+      ])
+
+      const usedMarks =
+        Number(cbtUsage._sum.totalMarks ?? 0) +
+        Number(manualUsage._sum.totalMarks ?? 0)
+
+      const remainingMarks = componentMaxScore - usedMarks
+
+      if (totalMarks > remainingMarks) {
+        throw new Error(
+          `Only ${Math.max(0, remainingMarks)} marks remain in ${assessmentComponent.name}. You cannot create an exam worth ${totalMarks} marks.`
+        )
+      }
+
       const exam = await tx.exam.create({
         data: {
           title: title.trim(),
@@ -820,6 +949,7 @@ export async function createExam(formData: FormData) {
           totalMarks,
           classId,
           subjectId,
+          assessmentComponentId: assessmentComponent.id,
         },
       })
 
@@ -846,6 +976,7 @@ export async function createExam(formData: FormData) {
     {
       maxWait: 15000,
       timeout: 60000,
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
     }
   )
 

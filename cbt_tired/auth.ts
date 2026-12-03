@@ -23,6 +23,7 @@ declare module "next-auth" {
 export const { handlers, signIn, signOut, auth } = NextAuth({
   adapter: PrismaAdapter(prisma),
   session: { strategy: "jwt" },
+  trustHost: true,
 
   providers: [
     Credentials({
@@ -82,16 +83,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           credentials.password,
           user.passwordHash
         )
-
-        if (!valid) return null
-
-        return {
-          id: String(user.id),
-          name: user.name,
-          email: user.email,
-          role: user.role,
-          schoolId: user.schoolId,
-        }
 
         if (!valid) return null
 

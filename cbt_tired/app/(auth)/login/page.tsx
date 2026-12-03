@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, type FormEvent } from "react"
@@ -55,7 +54,6 @@ export default function LoginPage() {
 
   return (
     <main className="grid min-h-screen bg-background lg:grid-cols-2">
-
       {/* Left branding panel */}
       <section className="relative hidden min-h-screen overflow-hidden bg-slate-950 lg:flex">
         <Image
@@ -78,23 +76,21 @@ export default function LoginPage() {
           </Link>
 
           <div className="max-w-lg space-y-6">
-            <p className="font-semibold uppercase tracking-[0.2em] text-cyan-400">
+            <p className="font-semibold tracking-[0.2em] text-cyan-400 uppercase">
               Welcome to Ace-Schools
             </p>
 
-            <h1 className="text-4xl font-extrabold leading-tight text-white xl:text-5xl">
+            <h1 className="text-4xl leading-tight font-extrabold text-white xl:text-5xl">
               Manage your school.
               <br />
               Empower learning.
               <br />
-              <span className="text-cyan-400">
-                Shape the future.
-              </span>
+              <span className="text-cyan-400">Shape the future.</span>
             </h1>
 
             <p className="max-w-md text-lg leading-8 text-slate-200">
-              Your school management and examination platform,
-              bringing students, teachers and administrators together.
+              Your school management and examination platform, bringing
+              students, teachers and administrators together.
             </p>
           </div>
 
@@ -107,7 +103,6 @@ export default function LoginPage() {
       {/* Login panel */}
       <section className="flex min-h-screen items-center justify-center bg-background px-5 py-12 sm:px-8">
         <div className="w-full max-w-md">
-
           {/* Mobile branding */}
           <div className="mb-10 text-center lg:hidden">
             <Link
@@ -120,7 +115,7 @@ export default function LoginPage() {
 
           <div className="rounded-2xl border border-border bg-card p-7 shadow-xl shadow-black/5 sm:p-9">
             <div className="mb-8 space-y-3">
-              <p className="text-sm font-semibold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+              <p className="text-sm font-semibold tracking-wider text-cyan-600 uppercase dark:text-cyan-400">
                 Account Access
               </p>
 
@@ -134,7 +129,6 @@ export default function LoginPage() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-5">
-
               {/* Staff email */}
               <div className="space-y-2">
                 <label
@@ -160,7 +154,7 @@ export default function LoginPage() {
 
               <div className="relative flex items-center">
                 <div className="flex-grow border-t border-border" />
-                <span className="mx-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                <span className="mx-3 text-xs font-medium tracking-wider text-muted-foreground uppercase">
                   Student login
                 </span>
                 <div className="flex-grow border-t border-border" />

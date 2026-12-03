@@ -11,7 +11,8 @@
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+     "compile:watch": "tsc --watch ./typescript__tutorial__generics/index.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.2",

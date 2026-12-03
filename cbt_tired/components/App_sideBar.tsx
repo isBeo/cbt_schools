@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useEffect } from "react"
@@ -128,6 +129,24 @@ const examinationItems: MenuItem[] = [
     icon: RiBarChartLine,
     roles: ["SCHOOL_ADMIN", "TEACHER"],
   },
+  {
+    title: "Assessment Components",
+    url: "/dashboard/assessment-components",
+    icon: RiSettings4Line,
+    roles: ["SCHOOL_ADMIN"],
+  },
+  {
+    title: "Grading Configuration",
+    url: "/dashboard/grading",
+    icon: RiBarChartLine,
+    roles: ["SCHOOL_ADMIN"],
+  },
+  {
+    title: "Manual Score Entry",
+    url: "/dashboard/results/manual-score-entry",
+    icon: RiFileList3Line,
+    roles: ["SCHOOL_ADMIN", "TEACHER"],
+  },
 ]
 
 export function AppSidebar({ role, schoolName }: AppSidebarProps) {
@@ -150,7 +169,8 @@ export function AppSidebar({ role, schoolName }: AppSidebarProps) {
           <SidebarMenuButton
             isActive={
               pathname === item.url ||
-              (item.url !== "/dashboard" && pathname.startsWith(`${item.url}/`))
+              (item.url !== "/dashboard" &&
+                pathname.startsWith(`${item.url}/`))
             }
             onClick={() => router.push(item.url)}
             tooltip={item.title}

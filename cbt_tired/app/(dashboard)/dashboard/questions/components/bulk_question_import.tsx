@@ -1,13 +1,9 @@
-
 "use client"
 
 import { useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { parseQuestionText } from "@/lib/question-import-parser"
-import {
-  extractDocxText,
-  importBankQuestions,
-} from "../actions"
+import { extractDocxText, importBankQuestions } from "../actions"
 
 type Props = {
   classes: { id: number; name: string }[]
@@ -33,10 +29,7 @@ export default function BulkQuestionImport({
   const [isPending, startTransition] = useTransition()
   const [isReadingFile, setIsReadingFile] = useState(false)
 
-  const parsed = useMemo(
-    () => parseQuestionText(text),
-    [text]
-  )
+  const parsed = useMemo(() => parseQuestionText(text), [text])
 
   const availableSubjects = useMemo(() => {
     if (!isTeacher || !classId) return subjects
@@ -53,9 +46,7 @@ export default function BulkQuestionImport({
     setMessage("")
   }
 
-  async function handleFileChange(
-    event: React.ChangeEvent<HTMLInputElement>
-  ) {
+  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
 
     if (!file) return
@@ -74,9 +65,7 @@ export default function BulkQuestionImport({
       return
     }
 
-    const maximumSize = isTxt
-      ? 1024 * 1024
-      : 5 * 1024 * 1024
+    const maximumSize = isTxt ? 1024 * 1024 : 5 * 1024 * 1024
 
     if (file.size === 0) {
       setError("The selected file is empty.")
@@ -122,9 +111,7 @@ export default function BulkQuestionImport({
       )
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Unable to read the selected file."
+        err instanceof Error ? err.message : "Unable to read the selected file."
       )
     } finally {
       setIsReadingFile(false)
@@ -176,19 +163,13 @@ export default function BulkQuestionImport({
           subjectId: Number(subjectId),
         })
 
-        setMessage(
-          `Successfully imported ${result.importedCount} questions.`
-        )
+        setMessage(`Successfully imported ${result.importedCount} questions.`)
 
         setText("")
         setShowPreview(false)
         router.refresh()
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Question import failed."
-        )
+        setError(err instanceof Error ? err.message : "Question import failed.")
       }
     })
   }
@@ -196,31 +177,24 @@ export default function BulkQuestionImport({
   return (
     <section className="space-y-5 rounded-xl border bg-card p-5">
       <div>
-        <h2 className="text-xl font-semibold">
-          Bulk Question Import
-        </h2>
+        <h2 className="text-xl font-semibold">Bulk Question Import</h2>
 
         <p className="mt-1 text-sm text-muted-foreground">
-          Paste multiple formatted questions or upload a TXT or
-          Word document into your Question Bank.
+          Paste multiple formatted questions or upload a TXT or Word document
+          into your Question Bank.
         </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <label
-            htmlFor="bulk-class"
-            className="text-sm font-medium"
-          >
+          <label htmlFor="bulk-class" className="text-sm font-medium">
             Class
           </label>
 
           <select
             id="bulk-class"
             value={classId}
-            onChange={(event) =>
-              handleClassChange(event.target.value)
-            }
+            onChange={(event) => handleClassChange(event.target.value)}
             className="w-full rounded-md border bg-background px-3 py-2 text-sm"
           >
             <option value="">Select class</option>
@@ -234,19 +208,14 @@ export default function BulkQuestionImport({
         </div>
 
         <div className="space-y-2">
-          <label
-            htmlFor="bulk-subject"
-            className="text-sm font-medium"
-          >
+          <label htmlFor="bulk-subject" className="text-sm font-medium">
             Subject
           </label>
 
           <select
             id="bulk-subject"
             value={subjectId}
-            onChange={(event) =>
-              setSubjectId(event.target.value)
-            }
+            onChange={(event) => setSubjectId(event.target.value)}
             className="w-full rounded-md border bg-background px-3 py-2 text-sm"
           >
             <option value="">Select subject</option>
@@ -261,10 +230,7 @@ export default function BulkQuestionImport({
       </div>
 
       <div className="space-y-2">
-        <label
-          htmlFor="bulk-file"
-          className="text-sm font-medium"
-        >
+        <label htmlFor="bulk-file" className="text-sm font-medium">
           Upload question file
         </label>
 
@@ -278,31 +244,23 @@ export default function BulkQuestionImport({
         />
 
         <p className="text-xs text-muted-foreground">
-          Supported files: TXT (maximum 1MB) and DOCX
-          (maximum 5MB).
+          Supported files: TXT (maximum 1MB) and DOCX (maximum 5MB).
         </p>
 
         {isReadingFile && (
-          <p className="text-sm text-muted-foreground">
-            Reading document...
-          </p>
+          <p className="text-sm text-muted-foreground">Reading document...</p>
         )}
       </div>
 
       <div className="space-y-2">
-        <label
-          htmlFor="bulk-question-text"
-          className="text-sm font-medium"
-        >
+        <label htmlFor="bulk-question-text" className="text-sm font-medium">
           Questions
         </label>
 
         <textarea
           id="bulk-question-text"
           value={text}
-          onChange={(event) =>
-            handleTextChange(event.target.value)
-          }
+          onChange={(event) => handleTextChange(event.target.value)}
           placeholder={`QUESTION: What is the capital of Nigeria?
 MARKS: 2
 A: Lagos
@@ -316,9 +274,8 @@ ANSWER: B
         />
 
         <p className="text-xs text-muted-foreground">
-          Separate questions with ---. Each question must have
-          QUESTION, MARKS, options A-D, and ANSWER. Maximum
-          100 questions per import.
+          Separate questions with ---. Each question must have QUESTION, MARKS,
+          options A-D, and ANSWER. Maximum 100 questions per import.
         </p>
       </div>
 
@@ -400,10 +357,7 @@ ANSWER: B
           )}
 
           {parsed.questions.map((question, index) => (
-            <div
-              key={index}
-              className="space-y-3 rounded-lg border p-4"
-            >
+            <div key={index} className="space-y-3 rounded-lg border p-4">
               <div className="flex justify-between gap-3">
                 <h3 className="font-medium">
                   {index + 1}. {question.questionText}
@@ -419,19 +373,13 @@ ANSWER: B
                   <div
                     key={option.optionOrder}
                     className={`rounded-md border p-2 text-sm ${
-                      option.isCorrect
-                        ? "border-green-500 bg-green-500/5"
-                        : ""
+                      option.isCorrect ? "border-green-500 bg-green-500/5" : ""
                     }`}
                   >
                     <span className="font-medium">
-                      {String.fromCharCode(
-                        64 + option.optionOrder
-                      )}
-                      .
+                      {String.fromCharCode(64 + option.optionOrder)}.
                     </span>{" "}
                     {option.optionText}
-
                     {option.isCorrect && (
                       <span className="ml-2 text-green-600">
                         Correct answer

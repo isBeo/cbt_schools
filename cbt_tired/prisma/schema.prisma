@@ -46,22 +46,30 @@ model School {
   auditLogs          AuditLog[]
   bankQuestions      BankQuestion[]
   classes            Class[]
+  termResults        TermResult[]
+  gradingScales      GradingScale[]
   students           Student[]
   subjects           Subject[]
   users              User[]
+  manualExams        ManualExam[]
+
+  assessmentComponents AssessmentComponent[]
 
   @@map("school")
 }
 
 model AcademicSession {
-  id        Int            @id @default(autoincrement())
-  name      String
-  isCurrent Boolean        @default(false)
-  schoolId  Int
-  createdAt DateTime       @default(now())
-  updatedAt DateTime       @updatedAt
-  school    School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  terms     AcademicTerm[]
+  id                   Int                   @id @default(autoincrement())
+  name                 String
+  isCurrent            Boolean               @default(false)
+  schoolId             Int
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  assessmentComponents AssessmentComponent[]
+  school               School                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  terms                AcademicTerm[]
+  manualExams          ManualExam[]
+  termResults          TermResult[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -78,16 +86,19 @@ model AdmissionSequence {
 }
 
 model AcademicTerm {
-  id        Int             @id @default(autoincrement())
-  name      String
-  order     Int
-  isCurrent Boolean         @default(false)
-  sessionId Int
-  schoolId  Int
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
-  school    School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  session   AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  id                   Int                   @id @default(autoincrement())
+  name                 String
+  order                Int
+  isCurrent            Boolean               @default(false)
+  sessionId            Int
+  assessmentComponents AssessmentComponent[]
+  schoolId             Int
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  school               School                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  session              AcademicSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  manualExams          ManualExam[]
+  termResults          TermResult[]
 
   @@unique([sessionId, name])
   @@unique([sessionId, order])
@@ -106,6 +117,10 @@ model Class {
   exams              Exam[]
   students           Student[]
   teacherAssignments TeacherAssignment[]
+  manualExams        ManualExam[]
+  termResults        TermResult[]
+
+  assessmentComponents AssessmentComponent[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -122,6 +137,10 @@ model Subject {
   exams              Exam[]
   school             School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   teacherAssignments TeacherAssignment[]
+  manualExams        ManualExam[]
+  termSubjectResults TermSubjectResult[]
+
+  assessmentComponents AssessmentComponent[]
 
   @@unique([schoolId, name])
   @@unique([schoolId, code])
@@ -129,45 +148,50 @@ model Subject {
 }
 
 model Student {
-  id            Int             @id @default(autoincrement())
-  firstName     String
-  lastName      String
-  gender        String?
-  admissionNo   String?
-  email         String?         @unique
-  schoolId      Int
-  classId       Int
-  createdAt     DateTime        @default(now())
-  userId        Int?            @unique
-  admissionYear Int?
-  examAttempts  ExamAttempt[]
-  parents       ParentStudent[] @relation("StudentParents")
-  class         Class           @relation(fields: [classId], references: [id])
-  school        School          @relation(fields: [schoolId], references: [id])
-  user          User?           @relation(fields: [userId], references: [id])
+  id               Int               @id @default(autoincrement())
+  firstName        String
+  lastName         String
+  gender           String?
+  admissionNo      String?
+  email            String?           @unique
+  schoolId         Int
+  classId          Int
+  createdAt        DateTime          @default(now())
+  userId           Int?              @unique
+  admissionYear    Int?
+  examAttempts     ExamAttempt[]
+  parents          ParentStudent[]   @relation("StudentParents")
+  class            Class             @relation(fields: [classId], references: [id])
+  school           School            @relation(fields: [schoolId], references: [id])
+  user             User?             @relation(fields: [userId], references: [id])
+  manualExamScores ManualExamScore[]
+  termResults      TermResult[]
 
   @@unique([schoolId, admissionNo])
 }
 
 model Exam {
-  id              Int           @id @default(autoincrement())
-  title           String
-  term            String
-  session         String
-  questionSource  String?
-  durationMinutes Int
-  startTime       DateTime?
-  endTime         DateTime?
-  totalMarks      Int
-  status          ExamStatus    @default(DRAFT)
-  subjectId       Int
-  classId         Int
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @default(now()) @updatedAt
-  class           Class         @relation(fields: [classId], references: [id])
-  subject         Subject       @relation(fields: [subjectId], references: [id])
-  attempts        ExamAttempt[]
-  questions       Question[]
+  id                    Int                  @id @default(autoincrement())
+  title                 String
+  term                  String
+  session               String
+  questionSource        String?
+  durationMinutes       Int
+  startTime             DateTime?
+  assessmentComponentId Int?
+  assessmentComponent   AssessmentComponent? @relation(fields: [assessmentComponentId], references: [id], onDelete: SetNull)
+
+  endTime    DateTime?
+  totalMarks Int
+  status     ExamStatus    @default(DRAFT)
+  subjectId  Int
+  classId    Int
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @default(now()) @updatedAt
+  class      Class         @relation(fields: [classId], references: [id])
+  subject    Subject       @relation(fields: [subjectId], references: [id])
+  attempts   ExamAttempt[]
+  questions  Question[]
 }
 
 model Question {
@@ -250,6 +274,95 @@ model User {
   student              Student?
   teacherAssignments   TeacherAssignment[]
   school               School?             @relation(fields: [schoolId], references: [id])
+
+  createdManualExams  ManualExam[]      @relation("ManualExamCreator")
+  enteredManualScores ManualExamScore[] @relation("ManualScoreEntry")
+}
+
+model AssessmentComponent {
+  id               Int     @id @default(autoincrement())
+  name             String
+  maxScore         Decimal @db.Decimal(8, 2)
+  weightPercentage Decimal @db.Decimal(5, 2)
+  sortOrder        Int     @default(0)
+  isActive         Boolean @default(true)
+
+  schoolId  Int
+  classId   Int
+  subjectId Int
+  sessionId Int
+  termId    Int
+
+  termComponentResults TermComponentResult[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school  School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  class   Class           @relation(fields: [classId], references: [id])
+  subject Subject         @relation(fields: [subjectId], references: [id])
+  session AcademicSession @relation(fields: [sessionId], references: [id])
+  term    AcademicTerm    @relation(fields: [termId], references: [id])
+
+  exams       Exam[]
+  manualExams ManualExam[]
+
+  @@unique([schoolId, classId, subjectId, sessionId, termId, name])
+  @@index([schoolId, sessionId, termId])
+  @@index([classId, subjectId])
+}
+
+model ManualExam {
+  id          Int              @id @default(autoincrement())
+  title       String
+  totalMarks  Int
+  status      ManualExamStatus @default(DRAFT)
+  schoolId    Int
+  classId     Int
+  subjectId   Int
+  sessionId   Int
+  termId      Int
+  createdById Int
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  assessmentComponentId Int?
+  assessmentComponent   AssessmentComponent? @relation(fields: [assessmentComponentId], references: [id], onDelete: SetNull)
+
+  school    School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  class     Class             @relation(fields: [classId], references: [id])
+  subject   Subject           @relation(fields: [subjectId], references: [id])
+  session   AcademicSession   @relation(fields: [sessionId], references: [id])
+  term      AcademicTerm      @relation(fields: [termId], references: [id])
+  createdBy User              @relation("ManualExamCreator", fields: [createdById], references: [id])
+  scores    ManualExamScore[]
+
+  @@index([schoolId, sessionId, termId])
+  @@index([classId, subjectId])
+  @@index([createdById])
+}
+
+model ManualExamScore {
+  id           Int      @id @default(autoincrement())
+  manualExamId Int
+  studentId    Int
+  score        Decimal
+  enteredById  Int
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  manualExam ManualExam @relation(fields: [manualExamId], references: [id], onDelete: Cascade)
+  student    Student    @relation(fields: [studentId], references: [id])
+  enteredBy  User       @relation("ManualScoreEntry", fields: [enteredById], references: [id])
+
+  @@unique([manualExamId, studentId])
+  @@index([studentId])
+  @@index([enteredById])
+}
+
+enum ManualExamStatus {
+  DRAFT
+  FINALIZED
 }
 
 model ResultDetail {
@@ -338,4 +451,119 @@ enum Role {
   TEACHER
   STUDENT
   PARENT
+}
+
+model GradingScale {
+  id            Int      @id @default(autoincrement())
+  schoolId      Int
+  grade         String
+  minPercentage Decimal  @db.Decimal(5, 2)
+  maxPercentage Decimal  @db.Decimal(5, 2)
+  remark        String
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, grade])
+  @@index([schoolId, sortOrder])
+}
+
+model TermResult {
+  id Int @id @default(autoincrement())
+
+  schoolId  Int
+  studentId Int
+  classId   Int
+  sessionId Int
+  termId    Int
+
+  totalScore        Decimal @default(0) @db.Decimal(10, 2)
+  totalPossible     Decimal @default(0) @db.Decimal(10, 2)
+  averagePercentage Decimal @default(0) @db.Decimal(5, 2)
+
+  position        Int?
+  classPopulation Int  @default(0)
+
+  status       TermResultStatus @default(DRAFT)
+  calculatedAt DateTime?
+  finalizedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school  School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student         @relation(fields: [studentId], references: [id])
+  class   Class           @relation(fields: [classId], references: [id])
+  session AcademicSession @relation(fields: [sessionId], references: [id])
+  term    AcademicTerm    @relation(fields: [termId], references: [id])
+
+  subjectResults TermSubjectResult[]
+
+  @@unique([studentId, sessionId, termId])
+  @@index([schoolId, sessionId, termId, classId])
+  @@index([studentId])
+  @@index([status])
+}
+
+model TermSubjectResult {
+  id Int @id @default(autoincrement())
+
+  termResultId Int
+  subjectId    Int
+
+  totalScore Decimal @default(0) @db.Decimal(10, 2)
+  percentage Decimal @default(0) @db.Decimal(5, 2)
+  grade      String
+  remark     String
+
+  highestScore Decimal? @db.Decimal(10, 2)
+  lowestScore  Decimal? @db.Decimal(10, 2)
+  classAverage Decimal? @db.Decimal(10, 2)
+  position     Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  termResult TermResult @relation(fields: [termResultId], references: [id], onDelete: Cascade)
+  subject    Subject    @relation(fields: [subjectId], references: [id])
+
+  componentResults TermComponentResult[]
+
+  @@unique([termResultId, subjectId])
+  @@index([subjectId])
+}
+
+model TermComponentResult {
+  id Int @id @default(autoincrement())
+
+  termSubjectResultId   Int
+  assessmentComponentId Int?
+
+  // Snapshot of the component configuration at calculation time.
+  componentName    String
+  maxScore         Decimal @db.Decimal(8, 2)
+  weightPercentage Decimal @db.Decimal(5, 2)
+
+  // Raw marks and calculated contribution.
+  earnedMarks     Decimal @default(0) @db.Decimal(10, 2)
+  allocatedMarks  Decimal @default(0) @db.Decimal(10, 2)
+  normalizedScore Decimal @default(0) @db.Decimal(10, 2)
+  weightedScore   Decimal @default(0) @db.Decimal(10, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  termSubjectResult TermSubjectResult @relation(fields: [termSubjectResultId], references: [id], onDelete: Cascade)
+
+  assessmentComponent AssessmentComponent? @relation(fields: [assessmentComponentId], references: [id], onDelete: SetNull)
+
+  @@unique([termSubjectResultId, assessmentComponentId])
+  @@index([assessmentComponentId])
+}
+
+enum TermResultStatus {
+  DRAFT
+  FINALIZED
 }

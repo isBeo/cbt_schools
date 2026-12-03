@@ -1,0 +1,887 @@
+
+"use server"
+
+import { auth } from "@/auth"
+import { prisma } from "@/lib/prisma"
+import { revalidatePath } from "next/cache"
+
+type CalculateTermResultsInput = {
+  classId: number
+  sessionId: number
+  termId: number
+}
+
+function round2(value: number) {
+  return Number(value.toFixed(2))
+}
+
+// Competition ranking: 1, 1, 3.
+function getCompetitionPosition(
+  values: { id: number; score: number }[],
+  id: number
+) {
+  const current = values.find((item) => item.id === id)
+
+  if (!current) return null
+
+  return (
+    values.filter((item) => item.score > current.score).length + 1
+  )
+}
+
+export async function calculateTermResults(
+  input: CalculateTermResultsInput
+) {
+  const session = await auth()
+
+  if (
+    !session?.user ||
+    session.user.role !== "SCHOOL_ADMIN" ||
+    !session.user.schoolId
+  ) {
+    return {
+      success: false,
+      message: "Only a school administrator can calculate term results.",
+    }
+  }
+
+  const schoolId = session.user.schoolId
+  const userId = Number(session.user.id)
+
+  if (
+    !Number.isInteger(input.classId) ||
+    !Number.isInteger(input.sessionId) ||
+    !Number.isInteger(input.termId) ||
+    input.classId <= 0 ||
+    input.sessionId <= 0 ||
+    input.termId <= 0
+  ) {
+    return {
+      success: false,
+      message: "Select a valid class, academic session and term.",
+    }
+  }
+
+  try {
+    const summary = await prisma.$transaction(
+      async (tx) => {
+        // Confirm that all selected academic records belong to this school.
+        const [schoolClass, academicSession, academicTerm] =
+          await Promise.all([
+            tx.class.findFirst({
+              where: {
+                id: input.classId,
+                schoolId,
+              },
+              select: { id: true, name: true },
+            }),
+
+            tx.academicSession.findFirst({
+              where: {
+                id: input.sessionId,
+                schoolId,
+              },
+              select: { id: true, name: true },
+            }),
+
+            tx.academicTerm.findFirst({
+              where: {
+                id: input.termId,
+                schoolId,
+                sessionId: input.sessionId,
+              },
+              select: { id: true, name: true },
+            }),
+          ])
+
+        if (!schoolClass || !academicSession || !academicTerm) {
+          throw new Error(
+            "The selected class, session or term does not belong to your school."
+          )
+        }
+
+        const students = await tx.student.findMany({
+          where: {
+            schoolId,
+            classId: input.classId,
+          },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+          },
+          orderBy: {
+            id: "asc",
+          },
+        })
+
+        if (students.length === 0) {
+          throw new Error(
+            "This class has no registered students. Term results cannot be calculated."
+          )
+        }
+
+        const gradingScales = await tx.gradingScale.findMany({
+          where: { schoolId },
+          orderBy: { sortOrder: "asc" },
+        })
+
+        if (gradingScales.length === 0) {
+          throw new Error(
+            "Your school has no grading scale. Configure grading before calculating results."
+          )
+        }
+
+        const components = await tx.assessmentComponent.findMany({
+          where: {
+            schoolId,
+            classId: input.classId,
+            sessionId: input.sessionId,
+            termId: input.termId,
+            isActive: true,
+          },
+          include: {
+            subject: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+              },
+            },
+            exams: {
+              select: {
+                id: true,
+                title: true,
+                totalMarks: true,
+                status: true,
+                attempts: {
+                  select: {
+                    studentId: true,
+                    result: {
+                      select: {
+                        score: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            manualExams: {
+              select: {
+                id: true,
+                title: true,
+                totalMarks: true,
+                status: true,
+                scores: {
+                  select: {
+                    studentId: true,
+                    score: true,
+                  },
+                },
+              },
+            },
+          },
+          orderBy: [
+            { subjectId: "asc" },
+            { sortOrder: "asc" },
+          ],
+        })
+
+        if (components.length === 0) {
+          throw new Error(
+            "No active assessment components were found for this class, session and term."
+          )
+        }
+
+        // Validate component configuration and assessment completion.
+        const componentsBySubject = new Map<
+          number,
+          typeof components
+        >()
+
+        for (const component of components) {
+          const subjectComponents =
+            componentsBySubject.get(component.subjectId) ?? []
+
+          subjectComponents.push(component)
+          componentsBySubject.set(
+            component.subjectId,
+            subjectComponents
+          )
+
+          const maximum = Number(component.maxScore)
+          const weight = Number(component.weightPercentage)
+
+          if (maximum <= 0 || weight <= 0) {
+            throw new Error(
+              `${component.subject.name}: "${component.name}" has an invalid maximum score or weight.`
+            )
+          }
+
+          const allocatedMarks =
+            component.exams.reduce(
+              (total, exam) => total + exam.totalMarks,
+              0
+            ) +
+            component.manualExams.reduce(
+              (total, exam) => total + exam.totalMarks,
+              0
+            )
+
+          if (allocatedMarks <= 0) {
+            throw new Error(
+              `${component.subject.name}: "${component.name}" has no examination allocation.`
+            )
+          }
+
+          if (
+            component.exams.length === 0 &&
+            component.manualExams.length === 0
+          ) {
+            throw new Error(
+              `${component.subject.name}: "${component.name}" has no examinations.`
+            )
+          }
+
+          for (const exam of component.exams) {
+            if (exam.status !== "CLOSED") {
+              throw new Error(
+                `CBT examination "${exam.title}" must be closed before term results can be calculated.`
+              )
+            }
+
+            const attemptsByStudent = new Map(
+              exam.attempts.map((attempt) => [
+                attempt.studentId,
+                attempt.result,
+              ])
+            )
+
+            const missingStudent = students.find((student) => {
+              const result = attemptsByStudent.get(student.id)
+              return !result
+            })
+
+            if (missingStudent) {
+              throw new Error(
+                `${missingStudent.firstName} ${missingStudent.lastName} has no submitted result for "${exam.title}". Every student must have a result before calculation.`
+              )
+            }
+          }
+
+          for (const exam of component.manualExams) {
+            if (exam.status !== "FINALIZED") {
+              throw new Error(
+                `Manual examination "${exam.title}" must be finalized before term results can be calculated.`
+              )
+            }
+
+            const scoredStudentIds = new Set(
+              exam.scores.map((score) => score.studentId)
+            )
+
+            const missingStudent = students.find(
+              (student) => !scoredStudentIds.has(student.id)
+            )
+
+            if (missingStudent) {
+              throw new Error(
+                `${missingStudent.firstName} ${missingStudent.lastName} has no saved score for "${exam.title}".`
+              )
+            }
+          }
+        }
+
+        // Each subject's active component weights must total 100%.
+        for (const [subjectId, subjectComponents] of componentsBySubject) {
+          const totalWeight = round2(
+            subjectComponents.reduce(
+              (total, component) =>
+                total + Number(component.weightPercentage),
+              0
+            )
+          )
+
+          if (totalWeight !== 100) {
+            const subjectName = subjectComponents[0].subject.name
+
+            throw new Error(
+              `${subjectName}: active assessment component weights total ${totalWeight}%, not 100%. Correct the assessment configuration first.`
+            )
+          }
+        }
+
+        // Validate that every possible subject percentage has exactly one grade.
+        const getGrade = (percentage: number) => {
+          const matching = gradingScales.filter((scale) => {
+            const minimum = Number(scale.minPercentage)
+            const maximum = Number(scale.maxPercentage)
+
+            return percentage >= minimum && percentage <= maximum
+          })
+
+          if (matching.length !== 1) {
+            throw new Error(
+              `No unique grading range matches ${percentage}%. Check your school's grading configuration.`
+            )
+          }
+
+          return matching[0]
+        }
+
+        const existingResults = await tx.termResult.findMany({
+          where: {
+            schoolId,
+            studentId: { in: students.map((student) => student.id) },
+            sessionId: input.sessionId,
+            termId: input.termId,
+          },
+          select: {
+            id: true,
+            studentId: true,
+            classId: true,
+            status: true,
+          },
+        })
+
+        const finalizedResult = existingResults.find(
+          (result) => result.status === "FINALIZED"
+        )
+
+        if (finalizedResult) {
+          throw new Error(
+            "At least one student already has a finalized term result. Finalized results cannot be recalculated."
+          )
+        }
+
+        const resultFromAnotherClass = existingResults.find(
+          (result) => result.classId !== input.classId
+        )
+
+        if (resultFromAnotherClass) {
+          throw new Error(
+            "A term result already exists for a student in another class for this academic period. Resolve the class transfer before recalculating."
+          )
+        }
+
+        const subjectIds = Array.from(componentsBySubject.keys())
+
+        const subjectData = new Map<
+          number,
+          {
+            subjectId: number
+            subjectName: string
+            studentScores: Map<
+              number,
+              {
+                percentage: number
+                grade: string
+                remark: string
+                components: {
+                  assessmentComponentId: number
+                  componentName: string
+                  maxScore: number
+                  weightPercentage: number
+                  earnedMarks: number
+                  allocatedMarks: number
+                  normalizedScore: number
+                  weightedScore: number
+                }[]
+              }
+            >
+          }
+        >()
+
+        // Calculate each student's subject scores.
+        for (const subjectId of subjectIds) {
+          const subjectComponents =
+            componentsBySubject.get(subjectId)!
+
+          const subjectName = subjectComponents[0].subject.name
+
+          const studentScores = new Map<
+            number,
+            {
+              percentage: number
+              grade: string
+              remark: string
+              components: {
+                assessmentComponentId: number
+                componentName: string
+                maxScore: number
+                weightPercentage: number
+                earnedMarks: number
+                allocatedMarks: number
+                normalizedScore: number
+                weightedScore: number
+              }[]
+            }
+          >()
+
+          for (const student of students) {
+            let subjectPercentage = 0
+            const componentResults = []
+
+            for (const component of subjectComponents) {
+              const maxScore = Number(component.maxScore)
+              const weightPercentage = Number(
+                component.weightPercentage
+              )
+
+              let earnedMarks = 0
+
+              for (const exam of component.exams) {
+                const attempt = exam.attempts.find(
+                  (item) => item.studentId === student.id
+                )
+
+                if (!attempt?.result) {
+                  throw new Error(
+                    `A CBT result is missing for ${student.firstName} ${student.lastName} in "${exam.title}".`
+                  )
+                }
+
+                earnedMarks += Number(attempt.result.score)
+              }
+
+              for (const exam of component.manualExams) {
+                const score = exam.scores.find(
+                  (item) => item.studentId === student.id
+                )
+
+                if (!score) {
+                  throw new Error(
+                    `A manual score is missing for ${student.firstName} ${student.lastName} in "${exam.title}".`
+                  )
+                }
+
+                earnedMarks += Number(score.score)
+              }
+
+              const allocatedMarks =
+                component.exams.reduce(
+                  (total, exam) => total + exam.totalMarks,
+                  0
+                ) +
+                component.manualExams.reduce(
+                  (total, exam) => total + exam.totalMarks,
+                  0
+                )
+
+              const normalizedScore = round2(
+                (earnedMarks / allocatedMarks) * maxScore
+              )
+
+              const weightedScore = round2(
+                (normalizedScore / maxScore) * weightPercentage
+              )
+
+              subjectPercentage += weightedScore
+
+              componentResults.push({
+                assessmentComponentId: component.id,
+                componentName: component.name,
+                maxScore,
+                weightPercentage,
+                earnedMarks: round2(earnedMarks),
+                allocatedMarks,
+                normalizedScore,
+                weightedScore,
+              })
+            }
+
+            const percentage = round2(subjectPercentage)
+            const grade = getGrade(percentage)
+
+            studentScores.set(student.id, {
+              percentage,
+              grade: grade.grade,
+              remark: grade.remark,
+              components: componentResults,
+            })
+          }
+
+          subjectData.set(subjectId, {
+            subjectId,
+            subjectName,
+            studentScores,
+          })
+        }
+
+        // Calculate subject statistics and positions.
+        const subjectPositions = new Map<
+          number,
+          Map<number, number>
+        >()
+
+        for (const [subjectId, data] of subjectData) {
+          const sorted = students
+            .map((student) => ({
+              id: student.id,
+              score:
+                data.studentScores.get(student.id)!.percentage,
+            }))
+            .sort((a, b) => b.score - a.score)
+
+          const positions = new Map<number, number>()
+
+          for (const student of students) {
+            positions.set(
+              student.id,
+              getCompetitionPosition(sorted, student.id)!
+            )
+          }
+
+          subjectPositions.set(subjectId, positions)
+        }
+
+        const subjectStatistics = new Map<
+          number,
+          {
+            highest: number
+            lowest: number
+            average: number
+          }
+        >()
+
+        for (const [subjectId, data] of subjectData) {
+          const scores = students.map(
+            (student) =>
+              data.studentScores.get(student.id)!.percentage
+          )
+
+          subjectStatistics.set(subjectId, {
+            highest: Math.max(...scores),
+            lowest: Math.min(...scores),
+            average: round2(
+              scores.reduce((total, score) => total + score, 0) /
+                scores.length
+            ),
+          })
+        }
+
+        // Calculate each student's overall term average.
+        const overallScores = students.map((student) => {
+          const percentages = Array.from(subjectData.values()).map(
+            (subject) =>
+              subject.studentScores.get(student.id)!.percentage
+          )
+
+          const totalScore = round2(
+            percentages.reduce((total, score) => total + score, 0)
+          )
+
+          const totalPossible = percentages.length * 100
+
+          const averagePercentage = round2(
+            totalPossible > 0
+              ? (totalScore / totalPossible) * 100
+              : 0
+          )
+
+          return {
+            studentId: student.id,
+            totalScore,
+            totalPossible,
+            averagePercentage,
+          }
+        })
+
+        const sortedOverall = overallScores
+          .map((result) => ({
+            id: result.studentId,
+            score: result.averagePercentage,
+          }))
+          .sort((a, b) => b.score - a.score)
+
+        // Save all draft results. Existing draft children are replaced.
+        for (const overall of overallScores) {
+          const existing = existingResults.find(
+            (result) => result.studentId === overall.studentId
+          )
+
+          const termResult = await tx.termResult.upsert({
+            where: {
+              studentId_sessionId_termId: {
+                studentId: overall.studentId,
+                sessionId: input.sessionId,
+                termId: input.termId,
+              },
+            },
+            create: {
+              schoolId,
+              studentId: overall.studentId,
+              classId: input.classId,
+              sessionId: input.sessionId,
+              termId: input.termId,
+              totalScore: overall.totalScore,
+              totalPossible: overall.totalPossible,
+              averagePercentage: overall.averagePercentage,
+              position: getCompetitionPosition(
+                sortedOverall,
+                overall.studentId
+              ),
+              classPopulation: students.length,
+              status: "DRAFT",
+              calculatedAt: new Date(),
+            },
+            update: {
+              totalScore: overall.totalScore,
+              totalPossible: overall.totalPossible,
+              averagePercentage: overall.averagePercentage,
+              position: getCompetitionPosition(
+                sortedOverall,
+                overall.studentId
+              ),
+              classPopulation: students.length,
+              calculatedAt: new Date(),
+            },
+          })
+
+          // Remove previous draft subject results and their component rows.
+          await tx.termSubjectResult.deleteMany({
+            where: { termResultId: termResult.id },
+          })
+
+          for (const [subjectId, data] of subjectData) {
+            const studentSubject =
+              data.studentScores.get(overall.studentId)!
+
+            const statistics = subjectStatistics.get(subjectId)!
+
+            await tx.termSubjectResult.create({
+              data: {
+                termResultId: termResult.id,
+                subjectId,
+                totalScore: studentSubject.percentage,
+                percentage: studentSubject.percentage,
+                grade: studentSubject.grade,
+                remark: studentSubject.remark,
+                highestScore: statistics.highest,
+                lowestScore: statistics.lowest,
+                classAverage: statistics.average,
+                position:
+                  subjectPositions.get(subjectId)?.get(
+                    overall.studentId
+                  ) ?? null,
+                componentResults: {
+                  create: studentSubject.components.map(
+                    (component) => ({
+                      assessmentComponentId:
+                        component.assessmentComponentId,
+                      componentName: component.componentName,
+                      maxScore: component.maxScore,
+                      weightPercentage:
+                        component.weightPercentage,
+                      earnedMarks: component.earnedMarks,
+                      allocatedMarks: component.allocatedMarks,
+                      normalizedScore:
+                        component.normalizedScore,
+                      weightedScore: component.weightedScore,
+                    })
+                  ),
+                },
+              },
+            })
+          }
+        }
+
+        await tx.auditLog.create({
+          data: {
+            userId,
+            schoolId,
+            actorName: session.user.name ?? "School Administrator",
+            actorRole: "SCHOOL_ADMIN",
+            action: "CREATE",
+            entity: "TERM_RESULT",
+            entityId: `${input.classId}-${input.sessionId}-${input.termId}`,
+            description:
+              `Calculated draft term results for ${schoolClass.name}, ` +
+              `${academicSession.name}, ${academicTerm.name}.`,
+            metadata: {
+              classId: input.classId,
+              sessionId: input.sessionId,
+              termId: input.termId,
+              studentCount: students.length,
+              subjectCount: subjectIds.length,
+              componentCount: components.length,
+            },
+          },
+        })
+
+        return {
+          studentCount: students.length,
+          subjectCount: subjectIds.length,
+          componentCount: components.length,
+        }
+      },
+      {
+        maxWait: 10000,
+        timeout: 20000,
+      }
+    )
+
+    revalidatePath("/dashboard/results")
+
+    return {
+      success: true,
+      ...summary,
+      message:
+        `Draft term results calculated successfully for ` +
+        `${summary.studentCount} students across ${summary.subjectCount} subjects.`,
+    }
+  } catch (error) {
+    console.error("Calculate term results error:", error)
+
+    return {
+      success: false,
+      message:
+        error instanceof Error
+          ? error.message
+          : "Unable to calculate term results. Please try again.",
+    }
+  }
+}
+
+export async function recalculateExistingGrades() {
+  const session = await auth()
+
+  if (
+    !session?.user ||
+    session.user.role !== "SCHOOL_ADMIN" ||
+    !session.user.schoolId
+  ) {
+    return {
+      success: false,
+      message: "You are not authorised to perform this operation.",
+    }
+  }
+
+  const schoolId = session.user.schoolId
+
+  try {
+    const gradingScales = await prisma.gradingScale.findMany({
+      where: { schoolId },
+      orderBy: { sortOrder: "asc" },
+    })
+
+    if (gradingScales.length === 0) {
+      return {
+        success: false,
+        message: "No grading scale is configured for your school.",
+      }
+    }
+
+    const results = await prisma.result.findMany({
+      where: {
+        attempt: {
+          student: {
+            schoolId,
+          },
+        },
+      },
+      select: {
+        id: true,
+        percentage: true,
+        grade: true,
+      },
+    })
+
+    if (results.length === 0) {
+      return {
+        success: true,
+        updatedCount: 0,
+        unchangedCount: 0,
+        message: "There are no existing examination results to update.",
+      }
+    }
+
+    const updates = new Map<string, number[]>()
+    let unchangedCount = 0
+    let unmatchedCount = 0
+
+    for (const result of results) {
+      const percentage = Number(
+        Number(result.percentage).toFixed(2)
+      )
+
+      const matchingScales = gradingScales.filter((scale) => {
+        const minimum = Number(scale.minPercentage)
+        const maximum = Number(scale.maxPercentage)
+
+        return percentage >= minimum && percentage <= maximum
+      })
+
+      if (matchingScales.length !== 1) {
+        unmatchedCount++
+        continue
+      }
+
+      const correctGrade = matchingScales[0].grade
+
+      if (result.grade === correctGrade) {
+        unchangedCount++
+        continue
+      }
+
+      const existingIds = updates.get(correctGrade) ?? []
+      existingIds.push(result.id)
+      updates.set(correctGrade, existingIds)
+    }
+
+    if (unmatchedCount > 0) {
+      return {
+        success: false,
+        message:
+          `${unmatchedCount} result(s) could not be matched to exactly one grade. ` +
+          "No records were changed. Check your school's grading configuration.",
+      }
+    }
+
+    let updatedCount = 0
+
+    await prisma.$transaction(
+      async (tx) => {
+        for (const [grade, resultIds] of updates.entries()) {
+          const updateResult = await tx.result.updateMany({
+            where: {
+              id: { in: resultIds },
+              attempt: {
+                student: {
+                  schoolId,
+                },
+              },
+            },
+            data: {
+              grade,
+            },
+          })
+
+          updatedCount += updateResult.count
+        }
+      },
+      {
+        maxWait: 10000,
+        timeout: 20000,
+      }
+    )
+
+    revalidatePath("/dashboard/results")
+
+    return {
+      success: true,
+      updatedCount,
+      unchangedCount,
+      message:
+        `Grade correction completed. ${updatedCount} result(s) corrected; ` +
+        `${unchangedCount} result(s) already had the correct grade.`,
+    }
+  } catch (error) {
+    console.error("Recalculate existing grades error:", error)
+
+    return {
+      success: false,
+      message: "Unable to recalculate existing grades. Please try again.",
+    }
+  }
+}

@@ -1,4 +1,3 @@
-
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/lib/generated/prisma/client"
@@ -116,10 +115,7 @@ export default async function ResultTable({
 
     classes = Array.from(
       new Map(
-        assignments.map((assignment) => [
-          assignment.classId,
-          assignment.class,
-        ])
+        assignments.map((assignment) => [assignment.classId, assignment.class])
       ).values()
     ).sort((a, b) => a.name.localeCompare(b.name))
 
@@ -177,10 +173,7 @@ export default async function ResultTable({
     }
 
     const availableExams = await prisma.exam.findMany({
-      where:
-        subjectConditions.length > 0
-          ? { AND: subjectConditions }
-          : {},
+      where: subjectConditions.length > 0 ? { AND: subjectConditions } : {},
       select: {
         subject: {
           select: { id: true, name: true },
@@ -197,10 +190,7 @@ export default async function ResultTable({
       new Map(
         assignments
           .filter((assignment) => assignment.classId === validClassId)
-          .map((assignment) => [
-            assignment.subjectId,
-            assignment.subject,
-          ])
+          .map((assignment) => [assignment.subjectId, assignment.subject])
       ).values()
     ).sort((a, b) => a.name.localeCompare(b.name))
   }
@@ -228,9 +218,7 @@ export default async function ResultTable({
 
   const availableExams: FilterExam[] = hasTeacherAssignments
     ? await prisma.exam.findMany({
-        where: examConditions.length > 0
-          ? { AND: examConditions }
-          : {},
+        where: examConditions.length > 0 ? { AND: examConditions } : {},
         select: {
           id: true,
           title: true,

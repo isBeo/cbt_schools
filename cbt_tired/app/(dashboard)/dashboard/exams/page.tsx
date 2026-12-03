@@ -1,3 +1,4 @@
+
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
@@ -28,6 +29,11 @@ export default async function ExamsPage() {
       optionOrder: number
       isCorrect: boolean
     }[]
+  }[] = []
+
+  let teacherAssignmentFilters: {
+    classId: number
+    subjectId: number
   }[] = []
 
   if (role === "SUPER_ADMIN") {
@@ -90,23 +96,23 @@ export default async function ExamsPage() {
         assignments.map((item) => [item.subject.id, item.subject])
       ).values(),
     ]
+
+    teacherAssignmentFilters = assignments.map((item) => ({
+      classId: item.class.id,
+      subjectId: item.subject.id,
+    }))
   } else {
     redirect("/dashboard")
   }
 
-  if (role === "SUPER_ADMIN" || role === "SCHOOL_ADMIN" || role === "TEACHER") {
-    bankQuestions = await prisma.bankQuestion.findMany({
+  const [questions, components] = await Promise.all([
+    prisma.bankQuestion.findMany({
       where: {
         isActive: true,
         ...(schoolId ? { schoolId } : {}),
         ...(role === "TEACHER"
           ? {
-              OR: classes.flatMap((classItem) =>
-                subjects.map((subjectItem) => ({
-                  classId: classItem.id,
-                  subjectId: subjectItem.id,
-                }))
-              ),
+              OR: teacherAssignmentFilters,
             }
           : {}),
       },
@@ -127,17 +133,54 @@ export default async function ExamsPage() {
         },
       },
       orderBy: { id: "desc" },
-    })
-  }
+    }),
 
-  console.log(
-    "EXAM BANK QUESTIONS:",
-    bankQuestions.map((q) => ({
-      id: q.id,
-      classId: q.classId,
-      subjectId: q.subjectId,
-    }))
-  )
+    prisma.assessmentComponent.findMany({
+      where: {
+        isActive: true,
+        session: { isCurrent: true },
+        term: { isCurrent: true },
+        ...(schoolId ? { schoolId } : {}),
+        ...(role === "TEACHER"
+          ? {
+              OR: teacherAssignmentFilters,
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        classId: true,
+        subjectId: true,
+        maxScore: true,
+        weightPercentage: true,
+      },
+      orderBy: { sortOrder: "asc" },
+    }),
+  ])
+
+  bankQuestions = questions
+
+  const assessmentComponents = components.map((item) => ({
+    ...item,
+    maxScore: Number(item.maxScore),
+    weightPercentage: Number(item.weightPercentage),
+  }))
+
+  console.log("EXAM PAGE DATA:", {
+    role,
+    classes: classes.length,
+    subjects: subjects.length,
+    bankQuestions: bankQuestions.length,
+    assessmentComponents: assessmentComponents.length,
+    componentDetails: assessmentComponents.map((item) => ({
+      id: item.id,
+      name: item.name,
+      classId: item.classId,
+      subjectId: item.subjectId,
+    })),
+  })
+
   return (
     <div className="space-y-8 p-8">
       <div>
@@ -151,6 +194,7 @@ export default async function ExamsPage() {
         classes={classes}
         subjects={subjects}
         bankQuestions={bankQuestions}
+        assessmentComponents={assessmentComponents}
       />
 
       <ExamTable />
