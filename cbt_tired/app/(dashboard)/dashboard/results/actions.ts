@@ -121,6 +121,26 @@ export async function calculateTermResults(
           )
         }
 
+
+        // Retrieve distinct subjects assigned to this class.
+const assignedSubjects = await tx.teacherAssignment.findMany({
+  where: {
+    classId: input.classId,
+    class: {
+      schoolId,
+    },
+  },
+  select: {
+    subjectId: true,
+    subject: {
+      select: {
+        name: true,
+      },
+    },
+  },
+  distinct: ["subjectId"],
+})
+
         const gradingScales = await tx.gradingScale.findMany({
           where: { schoolId },
           orderBy: { sortOrder: "asc" },
@@ -192,7 +212,24 @@ export async function calculateTermResults(
             "No active assessment components were found for this class, session and term."
           )
         }
+// Ensure every assigned subject has active assessment components.
+const configuredSubjectIds = new Set(
+  components.map((component) => component.subjectId)
+)
 
+const missingAssignedSubjects = assignedSubjects.filter(
+  (subject) => !configuredSubjectIds.has(subject.subjectId)
+)
+
+if (missingAssignedSubjects.length > 0) {
+  const missingNames = missingAssignedSubjects
+    .map((subject) => subject.subject.name)
+    .join(", ")
+
+  throw new Error(
+    `Assessment components are missing for these assigned subjects: ${missingNames}. Configure their assessment components before calculating term results.`
+  )
+}
         // Validate component configuration and assessment completion.
         const componentsBySubject = new Map<
           number,

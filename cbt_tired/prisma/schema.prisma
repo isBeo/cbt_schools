@@ -38,6 +38,7 @@ model School {
   id                 Int                 @id @default(autoincrement())
   name               String              @unique
   address            String?
+  logoUrl            String?
   createdAt          DateTime            @default(now())
   code               String?             @unique
   academicSessions   AcademicSession[]
@@ -152,6 +153,7 @@ model Student {
   firstName        String
   lastName         String
   gender           String?
+  photoUrl         String?
   admissionNo      String?
   email            String?           @unique
   schoolId         Int

@@ -65,7 +65,14 @@ const academicItems: MenuItem[] = [
     url: "/dashboard/academic-setup",
     icon: RiSettings4Line,
     roles: ["SCHOOL_ADMIN"],
+
   },
+  {
+  title: "School Profile",
+  url: "/dashboard/school-profile",
+  icon: RiSchoolLine,
+  roles: ["SCHOOL_ADMIN"],
+},
   {
     title: "Schools",
     url: "/dashboard/schools",

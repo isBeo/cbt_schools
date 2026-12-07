@@ -1,5 +1,7 @@
+
 import DeleteExam from "./delete_exam"
 import ExamStatusAction from "./exam_status_action"
+import AssignAssessmentComponent from "./assign_assessment_component"
 
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
@@ -79,6 +81,12 @@ export default async function ExamTable() {
     include: {
       subject: true,
       class: true,
+      assessmentComponent: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
       _count: {
         select: {
           questions: true,
@@ -90,6 +98,37 @@ export default async function ExamTable() {
     },
   })
 
+  // Load components from all academic periods for this school.
+  // Legacy exams must not be limited to the current term.
+  const assessmentComponents =
+    role === "SCHOOL_ADMIN" && schoolId && exams.length > 0
+      ? await prisma.assessmentComponent.findMany({
+          where: {
+            schoolId,
+            isActive: true,
+            classId: {
+              in: [...new Set(exams.map((exam) => exam.classId))],
+            },
+            subjectId: {
+              in: [...new Set(exams.map((exam) => exam.subjectId))],
+            },
+          },
+          include: {
+            session: {
+              select: { name: true },
+            },
+            term: {
+              select: { name: true },
+            },
+          },
+          orderBy: [
+            { sessionId: "desc" },
+            { termId: "asc" },
+            { sortOrder: "asc" },
+          ],
+        })
+      : []
+
   return (
     <Table>
       <TableHeader>
@@ -98,6 +137,7 @@ export default async function ExamTable() {
           <TableHead>Subject</TableHead>
           <TableHead>Class</TableHead>
           <TableHead>Status</TableHead>
+          <TableHead>Assessment Component</TableHead>
           <TableHead className="w-[320px]">Actions</TableHead>
         </TableRow>
       </TableHeader>
@@ -106,76 +146,138 @@ export default async function ExamTable() {
         {exams.length === 0 ? (
           <TableRow>
             <TableCell
-              colSpan={5}
+              colSpan={6}
               className="py-8 text-center text-muted-foreground"
             >
               No exams found.
             </TableCell>
           </TableRow>
         ) : (
-          exams.map((exam) => (
-            <TableRow key={exam.id}>
-              <TableCell className="font-medium">{exam.title}</TableCell>
+          exams.map((exam) => {
+            const matchingComponents = assessmentComponents
+              .filter(
+                (component) =>
+                  component.classId === exam.classId &&
+                  component.subjectId === exam.subjectId &&
+                  component.session.name === exam.session &&
+                  component.term.name === exam.term
+              )
+              .map((component) => ({
+                id: component.id,
+                name: component.name,
+                maxScore: Number(component.maxScore),
+                sessionName: component.session.name,
+                termName: component.term.name,
+              }))
 
-              <TableCell>{exam.subject.name}</TableCell>
+            return (
+              <TableRow key={exam.id}>
+                <TableCell className="font-medium">
+                  {exam.title}
+                </TableCell>
 
-              <TableCell>{exam.class.name}</TableCell>
+                <TableCell>{exam.subject.name}</TableCell>
 
-              <TableCell>
-                <Badge variant="secondary">{exam.status}</Badge>
-              </TableCell>
+                <TableCell>{exam.class.name}</TableCell>
 
-              <TableCell>
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* DRAFT EXAM */}
-                  {exam.status === "DRAFT" && (
-                    <>
-                      <Link href={`/dashboard/exams/${exam.id}/questions`}>
-                        <Button size="sm" variant="secondary">
-                          Manage Questions
-                        </Button>
-                      </Link>
+                <TableCell>
+                  <Badge variant="secondary">{exam.status}</Badge>
+                </TableCell>
 
-                      <ExamStatusAction examId={exam.id} action="publish" />
-
-                      {(role === "SUPER_ADMIN" || role === "SCHOOL_ADMIN") && (
-                        <DeleteExam examId={exam.id} examTitle={exam.title} />
-                      )}
-                    </>
+                <TableCell>
+                  {role === "SCHOOL_ADMIN" ? (
+                    <AssignAssessmentComponent
+                      examId={exam.id}
+                      currentComponentId={
+                        exam.assessmentComponentId
+                      }
+                      currentComponentName={
+                        exam.assessmentComponent?.name ?? null
+                      }
+                      components={matchingComponents}
+                    />
+                  ) : (
+                    exam.assessmentComponent?.name ?? (
+                      <span className="text-xs text-muted-foreground">
+                        Not assigned
+                      </span>
+                    )
                   )}
+                </TableCell>
 
-                  {/* PUBLISHED EXAM */}
-                  {exam.status === "PUBLISHED" && (
-                    <>
-                      <Badge variant="default">
-                        {exam._count.questions} Questions Ready
-                      </Badge>
+                <TableCell>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* DRAFT EXAM */}
+                    {exam.status === "DRAFT" && (
+                      <>
+                        <Link
+                          href={`/dashboard/exams/${exam.id}/questions`}
+                        >
+                          <Button size="sm" variant="secondary">
+                            Manage Questions
+                          </Button>
+                        </Link>
 
-                      {exam._count.questions > 0 ? (
-                        <ExamStatusAction examId={exam.id} action="activate" />
-                      ) : (
-                        <Button size="sm" disabled>
-                          No Questions Available
-                        </Button>
-                      )}
+                        <ExamStatusAction
+                          examId={exam.id}
+                          action="publish"
+                        />
 
-                      <ExamStatusAction examId={exam.id} action="draft" />
-                    </>
-                  )}
+                        {(role === "SUPER_ADMIN" ||
+                          role === "SCHOOL_ADMIN") && (
+                          <DeleteExam
+                            examId={exam.id}
+                            examTitle={exam.title}
+                          />
+                        )}
+                      </>
+                    )}
 
-                  {/* ACTIVE EXAM */}
-                  {exam.status === "ACTIVE" && (
-                    <ExamStatusAction examId={exam.id} action="close" />
-                  )}
+                    {/* PUBLISHED EXAM */}
+                    {exam.status === "PUBLISHED" && (
+                      <>
+                        <Badge variant="default">
+                          {exam._count.questions} Questions Ready
+                        </Badge>
 
-                  {/* CLOSED EXAM */}
-                  {exam.status === "CLOSED" && (
-                    <ExamStatusAction examId={exam.id} action="activate" />
-                  )}
-                </div>
-              </TableCell>
-            </TableRow>
-          ))
+                        {exam._count.questions > 0 ? (
+                          <ExamStatusAction
+                            examId={exam.id}
+                            action="activate"
+                          />
+                        ) : (
+                          <Button size="sm" disabled>
+                            No Questions Available
+                          </Button>
+                        )}
+
+                        <ExamStatusAction
+                          examId={exam.id}
+                          action="draft"
+                        />
+                      </>
+                    )}
+
+                    {/* ACTIVE EXAM */}
+                    {exam.status === "ACTIVE" && (
+                      <ExamStatusAction
+                        examId={exam.id}
+                        action="close"
+                      />
+                    )}
+
+                    {/* CLOSED EXAM */}
+                    {exam.status === "CLOSED" && (
+                      <ExamStatusAction
+                        examId={exam.id}
+                        action="activate"
+                      />
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            )
+          })
         )}
       </TableBody>
     </Table>

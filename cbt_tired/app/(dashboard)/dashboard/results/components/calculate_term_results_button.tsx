@@ -4,6 +4,7 @@
 import { useState, useTransition } from "react"
 import { Button } from "@/components/ui/button"
 import { calculateTermResults } from "../actions"
+import { finalizeTermResults } from "../finalize-actions"
 
 type SchoolClass = {
   id: number
@@ -59,6 +60,7 @@ export default function CalculateTermResultsButton({
     if (!confirmed) return
 
     setMessage("")
+    setSuccess(false)
 
     startTransition(async () => {
       try {
@@ -81,13 +83,62 @@ export default function CalculateTermResultsButton({
     })
   }
 
+  function handleFinalize() {
+    if (!classId) {
+      setMessage("Please select a class.")
+      setSuccess(false)
+      return
+    }
+
+    if (!academicPeriodAvailable) {
+      setMessage(
+        "Your school must configure a current academic session and term first."
+      )
+      setSuccess(false)
+      return
+    }
+
+    const selectedClass = classes.find(
+      (item) => item.id === Number(classId)
+    )
+
+    const confirmed = window.confirm(
+      `FINALIZE TERM RESULTS?\n\nClass: ${selectedClass?.name}\nAcademic session: ${sessionName}\nTerm: ${termName}\n\nThis will finalize the calculated results for all students in this class. Finalized results cannot be recalculated using the normal draft calculation workflow.\n\nContinue?`
+    )
+
+    if (!confirmed) return
+
+    setMessage("")
+    setSuccess(false)
+
+    startTransition(async () => {
+      try {
+        const result = await finalizeTermResults({
+          classId: Number(classId),
+          sessionId,
+          termId,
+        })
+
+        setMessage(result.message)
+        setSuccess(result.success)
+      } catch (error) {
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Unable to finalize term results."
+        )
+        setSuccess(false)
+      }
+    })
+  }
+
   return (
     <div className="w-full space-y-2 sm:w-80">
       <label
         htmlFor="term-result-class"
         className="text-sm font-medium"
       >
-        Calculate Term Results
+        Term Results Management
       </label>
 
       {academicPeriodAvailable ? (
@@ -145,8 +196,25 @@ export default function CalculateTermResultsButton({
         className="w-full"
       >
         {isPending
-          ? "Calculating Term Results..."
+          ? "Processing..."
           : "Calculate Draft Term Results"}
+      </Button>
+
+      <Button
+        type="button"
+        onClick={handleFinalize}
+        disabled={
+          isPending ||
+          !classId ||
+          classes.length === 0 ||
+          !academicPeriodAvailable
+        }
+        variant="outline"
+        className="w-full"
+      >
+        {isPending
+          ? "Processing..."
+          : "Finalize Term Results"}
       </Button>
 
       {classes.length === 0 && (
