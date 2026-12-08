@@ -255,7 +255,7 @@ export async function calculateTermResults(
           )
         }
 
-        // Validate component configuration and assessment completion.
+        // Group assessment components by subject.
         const componentsBySubject = new Map<
           number,
           typeof components
@@ -270,9 +270,14 @@ export async function calculateTermResults(
             component.subjectId,
             subjectComponents
           )
+        }
 
+        // Validate component configuration and examination completion.
+        for (const component of components) {
           const maximum = Number(component.maxScore)
           const weight = Number(component.weightPercentage)
+          const isObjective =
+            component.templateComponent?.code === "Obj"
 
           if (
             !Number.isFinite(maximum) ||
@@ -285,74 +290,90 @@ export async function calculateTermResults(
             )
           }
 
-          const allocatedMarks =
-            component.exams.reduce(
-              (total, exam) => total + exam.totalMarks,
-              0
-            ) +
-            component.manualExams.reduce(
-              (total, exam) => total + exam.totalMarks,
-              0
-            )
-
-          // A component without examinations is allowed.
-          // Every required component must have an examination allocation.
-if (
-  component.exams.length === 0 &&
-  component.manualExams.length === 0
-) {
-  throw new Error(
-    `${component.subject.name}: "${component.name}" has no examination configured. Create and complete an assessment before calculating term results.`
-  )
-}
-
-if (allocatedMarks <= 0) {
-  throw new Error(
-    `${component.subject.name}: "${component.name}" has examinations but no valid examination allocation.`
-  )
-}
-          // It will contribute zero marks during calculation.
-          // However, an existing examination must have a valid allocation.
           if (
-            (component.exams.length > 0 ||
-              component.manualExams.length > 0) &&
-            allocatedMarks <= 0
+            component.exams.length === 0 &&
+            component.manualExams.length === 0
           ) {
+            throw new Error(
+              `${component.subject.name}: "${component.name}" has no examination configured. Create and complete an assessment before calculating term results.`
+            )
+          }
+
+          const cbtAllocatedMarks = component.exams.reduce(
+            (total, exam) => total + exam.totalMarks,
+            0
+          )
+
+          const manualAllocatedMarks = component.manualExams.reduce(
+            (total, exam) => total + exam.totalMarks,
+            0
+          )
+
+          const allocatedMarks =
+            cbtAllocatedMarks + manualAllocatedMarks
+
+          if (allocatedMarks <= 0) {
             throw new Error(
               `${component.subject.name}: "${component.name}" has examinations but no valid examination allocation.`
             )
           }
 
-          // Existing CBT examinations linked to the old Examination
-          // component are confirmed Objective examinations.
-          // Their combined marks may exceed the new 20-mark Objective
-          // maximum. The calculation normalizes their scores to 20.
-          //
-          // This exception does not apply to manual exams or non-objective
-          // CBT exams. New examination creation remains subject to the
-          // existing server-side allocation limits.
-          const isLegacyObjectiveAllocation =
-            component.templateComponent?.code === "Obj" &&
-            component.exams.length > 0 &&
-            component.manualExams.length === 0 &&
-            component.exams.every(
-              (exam) =>
-                exam.questions.length > 0 &&
-                exam.questions.every(
+          // Objective CBT and manual assessments are alternatives.
+          // Their allocations must not be added together.
+          if (isObjective) {
+            if (maximum !== 20 || weight !== 20) {
+              throw new Error(
+                `${component.subject.name}: Objective must have a maximum score of 20 and a weight of 20%.`
+              )
+            }
+
+            if (component.manualExams.length > 1) {
+              throw new Error(
+                `${component.subject.name}: only one manual Objective fallback examination is permitted.`
+              )
+            }
+
+            if (
+              component.manualExams.length === 1 &&
+              component.manualExams[0].totalMarks !== 20
+            ) {
+              throw new Error(
+                `${component.subject.name}: the manual Objective fallback examination must be configured for exactly 20 marks.`
+              )
+            }
+
+            // Objective CBT examinations must contain objective questions.
+            for (const exam of component.exams) {
+              if (
+                exam.questions.length === 0 ||
+                !exam.questions.every(
                   (question) =>
                     question.questionType === "OBJECTIVE"
                 )
-            )
+              ) {
+                throw new Error(
+                  `CBT examination "${exam.title}" is linked to the Objective component but contains non-objective or missing questions.`
+                )
+              }
+            }
 
-          if (
-            allocatedMarks > maximum &&
-            !isLegacyObjectiveAllocation
-          ) {
+            // CBT allocation is normalized to 20. The manual fallback
+            // remains a separate 20-mark alternative.
+            if (
+              cbtAllocatedMarks > 0 &&
+              cbtAllocatedMarks < 1
+            ) {
+              throw new Error(
+                `${component.subject.name}: Objective CBT allocation is invalid.`
+              )
+            }
+          } else if (allocatedMarks > maximum) {
             throw new Error(
               `${component.subject.name}: "${component.name}" has ${allocatedMarks} examination marks allocated, exceeding its configured maximum of ${maximum}. Correct the examination allocations before calculating results.`
             )
           }
 
+          // Every CBT examination must be closed.
           for (const exam of component.exams) {
             if (exam.status !== "CLOSED") {
               throw new Error(
@@ -360,25 +381,28 @@ if (allocatedMarks <= 0) {
               )
             }
 
-            const attemptsByStudent = new Map(
-              exam.attempts.map((attempt) => [
-                attempt.studentId,
-                attempt.result,
-              ])
-            )
-
-            const missingStudent = students.find((student) => {
-              const result = attemptsByStudent.get(student.id)
-              return !result
-            })
-
-            if (missingStudent) {
-              throw new Error(
-                `${missingStudent.firstName} ${missingStudent.lastName} has no submitted result for "${exam.title}". Every student must have a result before calculation.`
+            if (!isObjective) {
+              const attemptsByStudent = new Map(
+                exam.attempts.map((attempt) => [
+                  attempt.studentId,
+                  attempt.result,
+                ])
               )
+
+              const missingStudent = students.find(
+                (student) =>
+                  !attemptsByStudent.get(student.id)
+              )
+
+              if (missingStudent) {
+                throw new Error(
+                  `${missingStudent.firstName} ${missingStudent.lastName} has no submitted result for "${exam.title}". Every student must have a result before calculation.`
+                )
+              }
             }
           }
 
+          // Every manual examination must be finalized.
           for (const exam of component.manualExams) {
             if (exam.status !== "FINALIZED") {
               throw new Error(
@@ -386,61 +410,108 @@ if (allocatedMarks <= 0) {
               )
             }
 
-            const scoredStudentIds = new Set(
-              exam.scores.map((score) => score.studentId)
-            )
-
-            const missingStudent = students.find(
-              (student) => !scoredStudentIds.has(student.id)
-            )
-
-            if (missingStudent) {
-              throw new Error(
-                `${missingStudent.firstName} ${missingStudent.lastName} has no saved score for "${exam.title}".`
+            if (!isObjective) {
+              const scoredStudentIds = new Set(
+                exam.scores.map((score) => score.studentId)
               )
+
+              const missingStudent = students.find(
+                (student) => !scoredStudentIds.has(student.id)
+              )
+
+              if (missingStudent) {
+                throw new Error(
+                  `${missingStudent.firstName} ${missingStudent.lastName} has no saved score for "${exam.title}".`
+                )
+              }
+            }
+          }
+
+          // Objective validation is performed per learner.
+          // A complete CBT result takes precedence. If no CBT result
+          // exists, the learner must have the manual fallback score.
+          if (isObjective) {
+            for (const student of students) {
+              const cbtResults = component.exams.filter((exam) =>
+                exam.attempts.some(
+                  (attempt) =>
+                    attempt.studentId === student.id &&
+                    attempt.result !== null
+                )
+              )
+
+              if (
+                cbtResults.length > 0 &&
+                cbtResults.length !== component.exams.length
+              ) {
+                throw new Error(
+                  `${student.firstName} ${student.lastName} has an incomplete set of Objective CBT results for ${component.subject.name}. Complete the CBT results before calculating term results.`
+                )
+              }
+
+              const hasCompleteCbtResult =
+                component.exams.length > 0 &&
+                cbtResults.length === component.exams.length
+
+              if (!hasCompleteCbtResult) {
+                const hasManualFallbackScore =
+                  component.manualExams.length === 1 &&
+                  component.manualExams[0].scores.some(
+                    (score) => score.studentId === student.id
+                  )
+
+                if (!hasManualFallbackScore) {
+                  throw new Error(
+                    `${student.firstName} ${student.lastName} has no Objective CBT result and no manual Objective fallback score for ${component.subject.name}.`
+                  )
+                }
+              }
             }
           }
         }
 
         // Every subject must have exactly the six required components.
-for (const [subjectId, subjectComponents] of componentsBySubject) {
-  const subjectName = subjectComponents[0].subject.name
+        for (const [, subjectComponents] of componentsBySubject) {
+          const subjectName = subjectComponents[0].subject.name
 
-  for (const required of REQUIRED_ASSESSMENT_COMPONENTS) {
-    const matches = subjectComponents.filter(
-      (component) =>
-        component.templateComponent?.code === required.code
-    )
+          for (const required of REQUIRED_ASSESSMENT_COMPONENTS) {
+            const matches = subjectComponents.filter(
+              (component) =>
+                component.templateComponent?.code === required.code
+            )
 
-    if (matches.length !== 1) {
-      throw new Error(
-        `${subjectName}: expected exactly one "${required.name}" assessment component, but found ${matches.length}. Correct the assessment configuration before calculating results.`
-      )
-    }
+            if (matches.length !== 1) {
+              throw new Error(
+                `${subjectName}: expected exactly one "${required.name}" assessment component, but found ${matches.length}. Correct the assessment configuration before calculating results.`
+              )
+            }
 
-    const component = matches[0]
-    const actualMaximum = Number(component.maxScore)
-    const actualWeight = Number(component.weightPercentage)
+            const component = matches[0]
+            const actualMaximum = Number(component.maxScore)
+            const actualWeight = Number(component.weightPercentage)
 
-    if (
-      actualMaximum !== required.maxScore ||
-      actualWeight !== required.weight
-    ) {
-      throw new Error(
-        `${subjectName}: "${required.name}" must have a maximum score of ${required.maxScore} and a weight of ${required.weight}%.`
-      )
-    }
-  }
+            if (
+              actualMaximum !== required.maxScore ||
+              actualWeight !== required.weight
+            ) {
+              throw new Error(
+                `${subjectName}: "${required.name}" must have a maximum score of ${required.maxScore} and a weight of ${required.weight}%.`
+              )
+            }
+          }
 
-  if (subjectComponents.length !== REQUIRED_ASSESSMENT_COMPONENTS.length) {
-    throw new Error(
-      `${subjectName}: unexpected assessment components were found. Only the six configured components are permitted for Version 1.`
-    )
-  }
-}
+          if (
+            subjectComponents.length !==
+            REQUIRED_ASSESSMENT_COMPONENTS.length
+          ) {
+            throw new Error(
+              `${subjectName}: unexpected assessment components were found. Only the six configured components are permitted for Version 1.`
+            )
+          }
+        }
 
         // Each subject's active component weights must total 100%.
-        for (const [subjectId, subjectComponents] of componentsBySubject) {
+        for (const [, subjectComponents] of componentsBySubject) {
           const totalWeight = round2(
             subjectComponents.reduce(
               (total, component) =>
@@ -584,54 +655,127 @@ for (const [subjectId, subjectComponents] of componentsBySubject) {
               const weightPercentage = Number(
                 component.weightPercentage
               )
+              const isObjective =
+                component.templateComponent?.code === "Obj"
 
               let earnedMarks = 0
+              let allocatedMarks = 0
+              let normalizedScore = 0
 
-              for (const exam of component.exams) {
-                const attempt = exam.attempts.find(
-                  (item) => item.studentId === student.id
-                )
-
-                if (!attempt?.result) {
-                  throw new Error(
-                    `A CBT result is missing for ${student.firstName} ${student.lastName} in "${exam.title}".`
-                  )
-                }
-
-                earnedMarks += Number(attempt.result.score)
-              }
-
-              for (const exam of component.manualExams) {
-                const score = exam.scores.find(
-                  (item) => item.studentId === student.id
-                )
-
-                if (!score) {
-                  throw new Error(
-                    `A manual score is missing for ${student.firstName} ${student.lastName} in "${exam.title}".`
-                  )
-                }
-
-                earnedMarks += Number(score.score)
-              }
-
-              const allocatedMarks =
-                component.exams.reduce(
-                  (total, exam) => total + exam.totalMarks,
-                  0
-                ) +
-                component.manualExams.reduce(
-                  (total, exam) => total + exam.totalMarks,
-                  0
-                )
-
-              // Unused components contribute zero, without division by zero.
-              const normalizedScore =
-                allocatedMarks > 0
-                  ? round2(
-                      (earnedMarks / allocatedMarks) * maxScore
+              if (isObjective) {
+                // CBT takes precedence for this learner only.
+                const learnerCbtExams = component.exams.filter(
+                  (exam) =>
+                    exam.attempts.some(
+                      (attempt) =>
+                        attempt.studentId === student.id &&
+                        attempt.result !== null
                     )
-                  : 0
+                )
+
+                const hasCompleteCbtResult =
+                  component.exams.length > 0 &&
+                  learnerCbtExams.length === component.exams.length
+
+                if (hasCompleteCbtResult) {
+                  for (const exam of component.exams) {
+                    const attempt = exam.attempts.find(
+                      (item) => item.studentId === student.id
+                    )
+
+                    if (!attempt?.result) {
+                      throw new Error(
+                        `A CBT Objective result is missing for ${student.firstName} ${student.lastName} in "${exam.title}".`
+                      )
+                    }
+
+                    earnedMarks += Number(attempt.result.score)
+                    allocatedMarks += exam.totalMarks
+                  }
+
+                  normalizedScore =
+                    allocatedMarks > 0
+                      ? round2(
+                          (earnedMarks / allocatedMarks) * maxScore
+                        )
+                      : 0
+                } else {
+                  // No CBT result for this learner: use manual fallback.
+                  const manualExam = component.manualExams[0]
+
+                  if (!manualExam) {
+                    throw new Error(
+                      `${student.firstName} ${student.lastName} has no Objective CBT result or manual fallback examination for ${subjectName}.`
+                    )
+                  }
+
+                  const manualScore = manualExam.scores.find(
+                    (score) => score.studentId === student.id
+                  )
+
+                  if (!manualScore) {
+                    throw new Error(
+                      `${student.firstName} ${student.lastName} has no manual Objective fallback score for ${subjectName}.`
+                    )
+                  }
+
+                  earnedMarks = Number(manualScore.score)
+                  allocatedMarks = manualExam.totalMarks
+
+                  normalizedScore =
+                    allocatedMarks > 0
+                      ? round2(
+                          (earnedMarks / allocatedMarks) * maxScore
+                        )
+                      : 0
+                }
+              } else {
+                // All non-Objective components retain additive scoring.
+                for (const exam of component.exams) {
+                  const attempt = exam.attempts.find(
+                    (item) => item.studentId === student.id
+                  )
+
+                  if (!attempt?.result) {
+                    throw new Error(
+                      `A CBT result is missing for ${student.firstName} ${student.lastName} in "${exam.title}".`
+                    )
+                  }
+
+                  earnedMarks += Number(attempt.result.score)
+                }
+
+                for (const exam of component.manualExams) {
+                  const score = exam.scores.find(
+                    (item) => item.studentId === student.id
+                  )
+
+                  if (!score) {
+                    throw new Error(
+                      `A manual score is missing for ${student.firstName} ${student.lastName} in "${exam.title}".`
+                    )
+                  }
+
+                  earnedMarks += Number(score.score)
+                }
+
+                allocatedMarks =
+                  component.exams.reduce(
+                    (total, exam) => total + exam.totalMarks,
+                    0
+                  ) +
+                  component.manualExams.reduce(
+                    (total, exam) => total + exam.totalMarks,
+                    0
+                  )
+
+                normalizedScore =
+                  allocatedMarks > 0
+                    ? round2(
+                        (earnedMarks / allocatedMarks) * maxScore
+                      )
+                    : 0
+              }
 
               const weightedScore = round2(
                 (normalizedScore / maxScore) * weightPercentage

@@ -16,6 +16,7 @@ type Student = {
   lastName: string
   admissionNo: string | null
   score: number | null
+  hasCbtScore: boolean
 }
 
 type Props = {
@@ -50,8 +51,26 @@ export default function ManualScoreForm({ exam, students }: Props) {
     exam.status === "FINALIZED"
   )
 
+  const requiredStudents = students.filter(
+    (student) => !student.hasCbtScore
+  )
+
+  const enteredCount = requiredStudents.filter(
+    (student) => scores[student.id] !== ""
+  ).length
+
   function handleScoreChange(studentId: number, value: string) {
-    if (isFinalized || isFinalizing) return
+    const student = students.find(
+      (item) => item.id === studentId
+    )
+
+    if (
+      isFinalized ||
+      isFinalizing ||
+      student?.hasCbtScore
+    ) {
+      return
+    }
 
     if (value !== "" && !/^\d+$/.test(value)) return
 
@@ -74,7 +93,7 @@ export default function ManualScoreForm({ exam, students }: Props) {
       const submittedScores = students.map((student) => ({
         studentId: student.id,
         score:
-          scores[student.id] === ""
+          student.hasCbtScore || scores[student.id] === ""
             ? null
             : Number(scores[student.id]),
       }))
@@ -98,13 +117,13 @@ export default function ManualScoreForm({ exam, students }: Props) {
   }
 
   async function handleFinalize() {
-    const missingCount = Object.values(scores).filter(
-      (score) => score === ""
+    const missingCount = requiredStudents.filter(
+      (student) => scores[student.id] === ""
     ).length
 
     if (missingCount > 0) {
       setMessage(
-        `${missingCount} student(s) still have no score. Enter and save all scores before finalizing.`
+        `${missingCount} learner(s) still have no manual Objective score. Enter and save the required scores before finalizing.`
       )
       setIsSuccess(false)
       return
@@ -139,19 +158,23 @@ export default function ManualScoreForm({ exam, students }: Props) {
     }
   }
 
-  const enteredCount = Object.values(scores).filter(
-    (score) => score !== ""
-  ).length
-
   return (
     <section className="space-y-4">
       <div>
         <h2 className="text-xl font-semibold">Student Scores</h2>
 
         <p className="text-sm text-muted-foreground">
-          {enteredCount} of {students.length} student scores entered.
+          {enteredCount} of {requiredStudents.length} required manual
+          scores entered.
           Maximum mark: {exam.totalMarks}.
         </p>
+
+        {students.some((student) => student.hasCbtScore) && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            Learners with recorded CBT Objective results will use
+            their CBT scores instead of manual scores.
+          </p>
+        )}
       </div>
 
       {isFinalized && (
@@ -200,24 +223,32 @@ export default function ManualScoreForm({ exam, students }: Props) {
                 </td>
 
                 <td className="px-4 py-3">
-                  <Input
-                    type="number"
-                    min="0"
-                    max={exam.totalMarks}
-                    step="1"
-                    value={scores[student.id] ?? ""}
-                    disabled={
-                      isFinalized || isSaving || isFinalizing
-                    }
-                    placeholder="Enter score"
-                    onChange={(event) =>
-                      handleScoreChange(
-                        student.id,
-                        event.target.value
-                      )
-                    }
-                    className="max-w-32"
-                  />
+                  {student.hasCbtScore ? (
+                    <span className="text-sm text-muted-foreground">
+                      CBT score recorded — manual entry disabled
+                    </span>
+                  ) : (
+                    <Input
+                      type="number"
+                      min="0"
+                      max={exam.totalMarks}
+                      step="1"
+                      value={scores[student.id] ?? ""}
+                      disabled={
+                        isFinalized ||
+                        isSaving ||
+                        isFinalizing
+                      }
+                      placeholder="Enter score"
+                      onChange={(event) =>
+                        handleScoreChange(
+                          student.id,
+                          event.target.value
+                        )
+                      }
+                      className="max-w-32"
+                    />
+                  )}
                 </td>
               </tr>
             ))}
@@ -230,7 +261,9 @@ export default function ManualScoreForm({ exam, students }: Props) {
           <Button
             onClick={handleSave}
             disabled={
-              isSaving || isFinalizing || students.length === 0
+              isSaving ||
+              isFinalizing ||
+              students.length === 0
             }
           >
             {isSaving ? "Saving scores..." : "Save Scores"}
@@ -242,7 +275,7 @@ export default function ManualScoreForm({ exam, students }: Props) {
               isSaving ||
               isFinalizing ||
               students.length === 0 ||
-              enteredCount !== students.length
+              enteredCount !== requiredStudents.length
             }
             variant="default"
           >
@@ -255,8 +288,9 @@ export default function ManualScoreForm({ exam, students }: Props) {
 
       {!isFinalized && (
         <p className="text-sm text-muted-foreground">
-          Save all student scores before finalizing. Finalization
-          permanently locks score editing.
+          Save all required manual scores before finalizing.
+          Learners with CBT results do not need manual Objective
+          scores. Finalization permanently locks score editing.
         </p>
       )}
     </section>

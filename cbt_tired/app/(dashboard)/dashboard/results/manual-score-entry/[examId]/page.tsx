@@ -1,3 +1,4 @@
+
 import Link from "next/link"
 import { getManualExamForScoreEntry } from "@/app/actions/manual-exam"
 import { redirect, notFound } from "next/navigation"
@@ -9,7 +10,9 @@ type Props = {
   }>
 }
 
-export default async function ManualExamScoreEntryPage({ params }: Props) {
+export default async function ManualExamScoreEntryPage({
+  params,
+}: Props) {
   const { examId } = await params
   const id = Number(examId)
 
@@ -24,7 +27,25 @@ export default async function ManualExamScoreEntryPage({ params }: Props) {
       redirect("/login")
     }
 
-    notFound()
+    return (
+      <div className="space-y-6 p-8">
+        <Link
+          href="/dashboard/results/manual-score-entry"
+          className="inline-flex rounded-md border px-4 py-2 text-sm hover:bg-muted"
+        >
+          ← Back to Manual Score Entry
+        </Link>
+
+        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-6">
+          <h1 className="text-xl font-semibold">
+            Unable to Open Examination
+          </h1>
+          <p className="mt-3 text-sm text-muted-foreground">
+            {result.message}
+          </p>
+        </div>
+      </div>
+    )
   }
 
   if (
