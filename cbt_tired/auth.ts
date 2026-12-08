@@ -63,13 +63,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
           if (!school) return null
 
-          const student = await prisma.student.findFirst({
-            where: {
-              schoolId: school.id,
-              admissionNo: credentials.admissionNo.trim(),
-            },
-            include: { user: true },
-          })
+        const student = await prisma.student.findFirst({
+  where: {
+    schoolId: school.id,
+    admissionNo: credentials.admissionNo.trim(),
+    isArchived: false,
+  },
+  include: { user: true },
+})
 
           if (!student) return null
           user = student.user

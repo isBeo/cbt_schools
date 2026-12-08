@@ -44,6 +44,9 @@ model School {
   academicSessions   AcademicSession[]
   academicTerms      AcademicTerm[]
   admissionSequences AdmissionSequence[]
+
+  assessmentTemplates AssessmentTemplate[]
+
   auditLogs          AuditLog[]
   bankQuestions      BankQuestion[]
   classes            Class[]
@@ -148,6 +151,7 @@ model Subject {
   @@index([schoolId])
 }
 
+
 model Student {
   id               Int               @id @default(autoincrement())
   firstName        String
@@ -161,6 +165,13 @@ model Student {
   createdAt        DateTime          @default(now())
   userId           Int?              @unique
   admissionYear    Int?
+
+  // Student archive information
+  isArchived       Boolean           @default(false)
+  archivedAt       DateTime?
+  archiveReason    String?
+  archivedById     Int?
+
   examAttempts     ExamAttempt[]
   parents          ParentStudent[]   @relation("StudentParents")
   class            Class             @relation(fields: [classId], references: [id])
@@ -170,7 +181,9 @@ model Student {
   termResults      TermResult[]
 
   @@unique([schoolId, admissionNo])
+  @@index([schoolId, isArchived])
 }
+
 
 model Exam {
   id                    Int                  @id @default(autoincrement())
@@ -281,6 +294,7 @@ model User {
   enteredManualScores ManualExamScore[] @relation("ManualScoreEntry")
 }
 
+
 model AssessmentComponent {
   id               Int     @id @default(autoincrement())
   name             String
@@ -295,6 +309,8 @@ model AssessmentComponent {
   sessionId Int
   termId    Int
 
+  templateComponentId Int?
+
   termComponentResults TermComponentResult[]
 
   createdAt DateTime @default(now())
@@ -306,13 +322,17 @@ model AssessmentComponent {
   session AcademicSession @relation(fields: [sessionId], references: [id])
   term    AcademicTerm    @relation(fields: [termId], references: [id])
 
+  templateComponent AssessmentTemplateComponent? @relation(fields: [templateComponentId], references: [id], onDelete: Restrict)
+
   exams       Exam[]
   manualExams ManualExam[]
 
   @@unique([schoolId, classId, subjectId, sessionId, termId, name])
   @@index([schoolId, sessionId, termId])
   @@index([classId, subjectId])
+  @@index([templateComponentId])
 }
+
 
 model ManualExam {
   id          Int              @id @default(autoincrement())
@@ -568,4 +588,40 @@ model TermComponentResult {
 enum TermResultStatus {
   DRAFT
   FINALIZED
+}
+
+
+
+
+model AssessmentTemplate {
+  id        Int      @id @default(autoincrement())
+  name      String   @default("Default Assessment")
+  version   Int      @default(1)
+  isActive  Boolean  @default(true)
+  schoolId  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  school     School                       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  components AssessmentTemplateComponent[]
+
+  @@unique([schoolId, version])
+  @@index([schoolId, isActive])
+}
+
+model AssessmentTemplateComponent {
+  id               Int     @id @default(autoincrement())
+  templateId       Int
+  code             String
+  name             String
+  maxScore         Decimal @db.Decimal(8, 2)
+  weightPercentage Decimal @db.Decimal(5, 2)
+  sortOrder        Int     @default(0)
+
+  template AssessmentTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  assessmentComponents AssessmentComponent[]
+
+  @@unique([templateId, code])
+  @@index([templateId])
 }

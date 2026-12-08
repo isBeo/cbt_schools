@@ -1,4 +1,3 @@
-
 "use client"
 
 import { createManualExam } from "@/app/actions/manual-exam"

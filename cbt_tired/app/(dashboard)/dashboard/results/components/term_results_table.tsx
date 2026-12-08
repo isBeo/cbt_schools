@@ -11,8 +11,20 @@ type Props = {
   termId: number | null
 }
 
-const wholeNumber = (value: unknown) =>
-  Math.round(Number(value) || 0)
+const REQUIRED_COMPONENT_ORDER = [
+  "1st Test",
+  "2nd Test",
+  "Assignment",
+  "Class Activities",
+  "Objective",
+  "Theory",
+]
+
+const formatScore = (value: unknown) =>
+  Number(value ?? 0).toLocaleString(undefined, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })
 
 export default async function TermResultsTable({
   selectedClassId,
@@ -112,28 +124,41 @@ export default async function TermResultsTable({
       }))
   )
 
-  const componentNames = Array.from(
+  const allComponentResults = displayedRows.flatMap(
+    ({ subjectResult }) => subjectResult.componentResults
+  )
+
+  const availableNames = Array.from(
     new Set(
-      displayedRows.flatMap(({ subjectResult }) =>
-        subjectResult.componentResults.map(
-          (component) => component.componentName
-        )
+      allComponentResults.map(
+        (component) => component.componentName
       )
     )
   )
 
+  // Keep the six configured components in a predictable order.
+  // Any unexpected legacy names are displayed after them.
+  const componentNames = [
+    ...REQUIRED_COMPONENT_ORDER.filter((name) =>
+      availableNames.includes(name)
+    ),
+    ...availableNames
+      .filter(
+        (name) => !REQUIRED_COMPONENT_ORDER.includes(name)
+      )
+      .sort((a, b) => a.localeCompare(b)),
+  ]
+
   const componentHeaders = componentNames.map((name) => {
-    const component = displayedRows
-      .flatMap(({ subjectResult }) => subjectResult.componentResults)
-      .find((item) => item.componentName === name)
+    const component = allComponentResults.find(
+      (item) => item.componentName === name
+    )
 
     return {
       name,
-      maxMarks: component
-        ? wholeNumber(component.allocatedMarks)
-        : 0,
+      maxMarks: component ? Number(component.maxScore) : 0,
       weight: component
-        ? wholeNumber(component.weightPercentage)
+        ? Number(component.weightPercentage)
         : 0,
     }
   })
@@ -222,11 +247,11 @@ export default async function TermResultsTable({
                       </div>
 
                       <div className="text-xs font-normal text-muted-foreground">
-                        Marks: {component.maxMarks}
+                        Marks: {formatScore(component.maxMarks)}
                       </div>
 
                       <div className="text-xs font-normal text-muted-foreground">
-                        Weight: {component.weight}%
+                        Weight: {formatScore(component.weight)}%
                       </div>
                     </th>
                   ))}
@@ -301,18 +326,18 @@ export default async function TermResultsTable({
                           className="px-2 py-3 text-center font-semibold"
                         >
                           {component
-                            ? wholeNumber(component.earnedMarks)
+                            ? formatScore(component.normalizedScore)
                             : "—"}
                         </td>
                       )
                     })}
 
                     <td className="px-3 py-3 text-center font-semibold">
-                      {wholeNumber(subjectResult.totalScore)}
+                      {formatScore(subjectResult.totalScore)}
                     </td>
 
                     <td className="px-3 py-3 text-center">
-                      {wholeNumber(subjectResult.percentage)}%
+                      {formatScore(subjectResult.percentage)}%
                     </td>
 
                     <td className="px-3 py-3 text-center font-semibold">
@@ -328,7 +353,7 @@ export default async function TermResultsTable({
                     </td>
 
                     <td className="px-3 py-3 text-center">
-                      {wholeNumber(termResult.averagePercentage)}%
+                      {formatScore(termResult.averagePercentage)}%
                     </td>
 
                     <td className="px-3 py-3 text-center">
@@ -354,8 +379,9 @@ export default async function TermResultsTable({
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Assessment columns display earned marks only. Maximum marks
-            and weight percentages are displayed in the column headings.
+            Assessment columns display normalized marks against each
+            component's configured maximum. The weight percentage is
+            shown in each column heading.
           </p>
         </>
       )}

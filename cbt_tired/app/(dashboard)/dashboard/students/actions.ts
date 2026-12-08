@@ -61,11 +61,11 @@ export async function uploadStudentPhoto(formData: FormData) {
       }
     }
 
-    // Confirm that this student belongs to the administrator's school.
     const student = await prisma.student.findFirst({
       where: {
         id: studentId,
         schoolId,
+        isArchived: false,
       },
       select: {
         id: true,
@@ -75,7 +75,7 @@ export async function uploadStudentPhoto(formData: FormData) {
     if (!student) {
       return {
         success: false,
-        message: "Student not found in your school.",
+        message: "Active student not found in your school.",
       }
     }
 
