@@ -1017,11 +1017,14 @@ export async function calculateTermResults(
               const allocatedMarks = maxScore
               const normalizedScore = round2(earnedMarks)
 
-              const weightedScore = round2(
+              // Keep full precision while summing component contributions.
+              // Round only the displayed/stored component value and final subject
+              // percentage, avoiding cumulative rounding drift across custom components.
+              const weightedContribution =
                 (earnedMarks / maxScore) * weightPercentage
-              )
+              const weightedScore = round2(weightedContribution)
 
-              subjectPercentage += weightedScore
+              subjectPercentage += weightedContribution
 
               componentResults.push({
                 assessmentComponentId: component.id,
