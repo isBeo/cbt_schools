@@ -699,8 +699,6 @@ export async function createExam(formData: FormData) {
   }
 
   const title = formData.get("title")
-  const term = formData.get("term")
-  const sessionName = formData.get("session")
 
   const durationMinutes = Number(formData.get("durationMinutes"))
   const classId = Number(formData.get("classId"))
@@ -716,10 +714,6 @@ export async function createExam(formData: FormData) {
   if (
     typeof title !== "string" ||
     !title.trim() ||
-    typeof term !== "string" ||
-    !term.trim() ||
-    typeof sessionName !== "string" ||
-    !sessionName.trim()
   ) {
     throw new Error("Please provide all required exam details.")
   }
@@ -802,6 +796,7 @@ export async function createExam(formData: FormData) {
     },
     select: {
       id: true,
+      name: true,
     },
   })
 
@@ -817,6 +812,7 @@ export async function createExam(formData: FormData) {
     },
     select: {
       id: true,
+      name: true,
     },
   })
 
@@ -1021,8 +1017,8 @@ export async function createExam(formData: FormData) {
       const exam = await tx.exam.create({
         data: {
           title: title.trim(),
-          term: term.trim(),
-          session: sessionName.trim(),
+          term: activeTerm.name,
+          session: activeSession.name,
           durationMinutes,
           totalMarks,
           classId,
