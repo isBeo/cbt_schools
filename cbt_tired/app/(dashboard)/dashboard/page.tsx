@@ -103,7 +103,7 @@ export default async function Dashboard() {
   let stats: {
     title: string
     value: number
-    icon: typeof School
+    icon: string
     description?: string
   }[] = []
 
@@ -206,22 +206,22 @@ export default async function Dashboard() {
       {
         title: "Assigned Classes",
         value: classes,
-        icon: GraduationCap,
+        icon: "GraduationCap",
       },
       {
         title: "Assigned Subjects",
         value: subjects,
-        icon: BookOpen,
+        icon: "BookOpen",
       },
       {
         title: "Assigned Lessons/Exams",
         value: exams,
-        icon: ClipboardList,
+        icon: "ClipboardList",
       },
       {
         title: "Teaching Assignments",
         value: assignments.length,
-        icon: UserCheck,
+        icon: "UserCheck",
       },
     ]
   }
@@ -256,17 +256,17 @@ export default async function Dashboard() {
         {
           title: "Available Exams",
           value: availableExams,
-          icon: ClipboardList,
+          icon: "ClipboardList",
         },
         {
           title: "My Attempts",
           value: attempts,
-          icon: BookCheck,
+          icon: "BookCheck",
         },
         {
           title: "Results",
           value: results,
-          icon: BarChart3,
+          icon: "BarChart3",
         },
       ]
     }
@@ -299,17 +299,17 @@ export default async function Dashboard() {
       {
         title: "Linked Children",
         value: childIds.length,
-        icon: Users,
+        icon: "Users",
       },
       {
         title: "Exam Attempts",
         value: attempts,
-        icon: ClipboardList,
+        icon: "ClipboardList",
       },
       {
         title: "Results",
         value: results,
-        icon: BarChart3,
+        icon: "BarChart3",
       },
     ]
   }
