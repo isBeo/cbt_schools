@@ -269,7 +269,7 @@ export async function calculateTermResults(
 
         const objectiveModeBySubject = new Map<
           number,
-          "CBT" | "MANUAL" | "NONE"
+          "CBT" | "MANUAL" | "NONE" | "CUSTOM"
         >()
 
         for (const subjectId of subjectIds) {
@@ -295,250 +295,314 @@ export async function calculateTermResults(
           if (
             mode !== "CBT" &&
             mode !== "MANUAL" &&
-            mode !== "NONE"
+            mode !== "NONE" &&
+            mode !== "CUSTOM"
           ) {
             throw new Error(
               `${subjectName}: the Objective mode "${mode}" is not supported by Results Compilation V1. Use CBT, MANUAL or NONE.`
             )
           }
 
-          const hasTheory = configuration.hasTheory
+          const hasTheory = configuration.hasTheory;
+          const usesCbtObjective = configuration.usesCbtObjective;
 
-          if (mode === "NONE" && !hasTheory) {
-            throw new Error(
-              `${subjectName}: NONE Objective mode requires Theory. Without Objective or Theory, the assessment would total only 40 marks.`
-            )
-          }
-
-          objectiveModeBySubject.set(subjectId, mode)
+          objectiveModeBySubject.set(subjectId, mode);
 
           const activeComponents = subjectComponents.filter(
             (component) => component.isActive
-          )
+          );
 
-          const objectiveComponents = subjectComponents.filter(
-            (component) =>
-              component.templateComponent?.code === "Obj"
-          )
+          if (mode === "CUSTOM") {
+            if (activeComponents.length === 0) {
+              throw new Error(`${subjectName}: custom assessment has no active components.`);
+            }
 
-          if (objectiveComponents.length !== 1) {
-            throw new Error(
-              `${subjectName}: expected exactly one Objective component record, but found ${objectiveComponents.length}.`
-            )
-          }
+            for (const component of activeComponents) {
+              const maximum = Number(component.maxScore);
+              const weight = Number(component.weightPercentage);
 
-          const objectiveComponent = objectiveComponents[0]
+              if (
+                !Number.isFinite(maximum) ||
+                maximum <= 0 ||
+                !Number.isFinite(weight) ||
+                weight <= 0 ||
+                weight > 100
+              ) {
+                throw new Error(
+                  `${subjectName}: active component "${component.name}" must have a positive maximum score and a weight between 0 and 100%.`
+                );
+              }
+            }
 
-          const theoryComponents = subjectComponents.filter(
-            (component) =>
-              component.templateComponent?.code === "Theory"
-          )
+            const customWeight = activeComponents.reduce(
+              (total, component) =>
+                total + Number(component.weightPercentage),
+              0
+            );
 
-          if (theoryComponents.length !== 1) {
-            throw new Error(
-              `${subjectName}: expected exactly one Theory component record, but found ${theoryComponents.length}.`
-            )
-          }
+            if (Math.abs(customWeight - 100) > 0.01) {
+              throw new Error(
+                `${subjectName}: custom active component weights total ${round2(customWeight)}%, not 100%.`
+              );
+            }
 
-          const theoryComponent = theoryComponents[0]
+            if (usesCbtObjective) {
+              const objectiveComponents = activeComponents.filter(
+                (component) => component.templateComponent?.code === "Obj"
+              );
 
-          const expectedObjectiveMarks =
-            mode === "NONE"
-              ? 0
-              : hasTheory
-                ? 20
-                : 60
+              if (objectiveComponents.length !== 1) {
+                throw new Error(
+                  `${subjectName}: CBT Objective is enabled for this custom assessment, but exactly one active Objective component is required.`
+                );
+              }
 
-          const expectedTheoryMarks =
-            !hasTheory
-              ? 0
-              : mode === "NONE"
-                ? 60
-                : 40
+              const objectiveExams = objectiveComponents[0].exams;
 
-          // Validate Objective configuration.
-          if (mode === "NONE") {
-            if (
-              objectiveComponent.isActive ||
-              Number(objectiveComponent.maxScore) !== 0 ||
-              Number(objectiveComponent.weightPercentage) !== 0
+              if (objectiveExams.length === 0) {
+                throw new Error(
+                  `${subjectName}: CBT Objective mode requires at least one CBT examination linked to the Objective component.`
+                );
+              }
+
+              for (const exam of objectiveExams) {
+                if (
+                  exam.classId !== input.classId ||
+                  exam.subjectId !== subjectId
+                ) {
+                  throw new Error(
+                    `CBT examination "${exam.title}" does not belong to the configured class and subject.`
+                  );
+                }
+
+                if (exam.status !== "CLOSED") {
+                  throw new Error(
+                    `CBT examination "${exam.title}" must be closed before term results can be calculated.`
+                  );
+                }
+
+                if (
+                  exam.questions.length === 0 ||
+                  !exam.questions.every(
+                    (question) => question.questionType === "OBJECTIVE"
+                  )
+                ) {
+                  throw new Error(
+                    `CBT examination "${exam.title}" contains non-objective or missing questions.`
+                  );
+                }
+
+                const examMaximum = Number(exam.totalMarks);
+
+                if (!Number.isFinite(examMaximum) || examMaximum <= 0) {
+                  throw new Error(
+                    `CBT examination "${exam.title}" has an invalid mark allocation.`
+                  );
+                }
+              }
+            }
+          } else {
+            if (mode === "NONE" && !hasTheory) {
+              throw new Error(
+                `${subjectName}: NONE Objective mode requires Theory. Without Objective or Theory, the assessment would total only 40 marks.`
+              );
+            }
+
+            const objectiveComponents = subjectComponents.filter(
+              (component) => component.templateComponent?.code === "Obj"
+            );
+
+            if (objectiveComponents.length !== 1) {
+              throw new Error(
+                `${subjectName}: expected exactly one Objective component record, but found ${objectiveComponents.length}.`
+              );
+            }
+
+            const objectiveComponent = objectiveComponents[0];
+
+            const theoryComponents = subjectComponents.filter(
+              (component) => component.templateComponent?.code === "Theory"
+            );
+
+            if (theoryComponents.length !== 1) {
+              throw new Error(
+                `${subjectName}: expected exactly one Theory component record, but found ${theoryComponents.length}.`
+              );
+            }
+
+            const theoryComponent = theoryComponents[0];
+
+            const expectedObjectiveMarks =
+              mode === "NONE" ? 0 : hasTheory ? 20 : 60;
+
+            const expectedTheoryMarks =
+              !hasTheory ? 0 : mode === "NONE" ? 60 : 40;
+
+            if (mode === "NONE") {
+              if (
+                objectiveComponent.isActive ||
+                Number(objectiveComponent.maxScore) !== 0 ||
+                Number(objectiveComponent.weightPercentage) !== 0
+              ) {
+                throw new Error(
+                  `${subjectName}: in NONE mode, Objective must be inactive with 0 marks and 0% weight.`
+                );
+              }
+            } else if (
+              !objectiveComponent.isActive ||
+              Number(objectiveComponent.maxScore) !== expectedObjectiveMarks ||
+              Number(objectiveComponent.weightPercentage) !== expectedObjectiveMarks
             ) {
               throw new Error(
-                `${subjectName}: in NONE mode, Objective must be inactive with 0 marks and 0% weight.`
-              )
+                `${subjectName}: Objective must be active with ${expectedObjectiveMarks} marks and ${expectedObjectiveMarks}% weight for ${mode} mode with ${hasTheory ? "Theory" : "no Theory"}.`
+              );
             }
-          } else if (
-            !objectiveComponent.isActive ||
-            Number(objectiveComponent.maxScore) !== expectedObjectiveMarks ||
-            Number(objectiveComponent.weightPercentage) !== expectedObjectiveMarks
-          ) {
-            throw new Error(
-              `${subjectName}: Objective must be active with ${expectedObjectiveMarks} marks and ${expectedObjectiveMarks}% weight for ${mode} mode with ${hasTheory ? "Theory" : "no Theory"}.`
-            )
-          }
 
-          // Validate Theory configuration.
-          if (hasTheory) {
-            if (
-              !theoryComponent.isActive ||
-              Number(theoryComponent.maxScore) !== expectedTheoryMarks ||
-              Number(theoryComponent.weightPercentage) !== expectedTheoryMarks
+            if (hasTheory) {
+              if (
+                !theoryComponent.isActive ||
+                Number(theoryComponent.maxScore) !== expectedTheoryMarks ||
+                Number(theoryComponent.weightPercentage) !== expectedTheoryMarks
+              ) {
+                throw new Error(
+                  `${subjectName}: Theory must be active with ${expectedTheoryMarks} marks and ${expectedTheoryMarks}% weight.`
+                );
+              }
+            } else if (
+              theoryComponent.isActive ||
+              Number(theoryComponent.maxScore) !== 0 ||
+              Number(theoryComponent.weightPercentage) !== 0
             ) {
               throw new Error(
-                `${subjectName}: Theory must be active with ${expectedTheoryMarks} marks and ${expectedTheoryMarks}% weight.`
-              )
+                `${subjectName}: when Theory is not applicable, its component must be inactive with 0 marks and 0% weight.`
+              );
             }
-          } else if (
-            theoryComponent.isActive ||
-            Number(theoryComponent.maxScore) !== 0 ||
-            Number(theoryComponent.weightPercentage) !== 0
-          ) {
-            throw new Error(
-              `${subjectName}: when Theory is not applicable, its component must be inactive with 0 marks and 0% weight.`
-            )
-          }
 
-          const expectedComponents = [
-            ...requiredBaseComponents,
-
-            ...(mode === "NONE"
-              ? []
-              : [
-                  {
+            const expectedComponents = [
+              ...requiredBaseComponents,
+              ...(mode === "NONE"
+                ? []
+                : [{
                     code: "Obj",
                     name: "Objective",
                     maxScore: expectedObjectiveMarks,
                     weight: expectedObjectiveMarks,
-                  },
-                ]),
-
-            ...(hasTheory
-              ? [
-                  {
+                  }]),
+              ...(hasTheory
+                ? [{
                     code: "Theory",
                     name: "Theory",
                     maxScore: expectedTheoryMarks,
                     weight: expectedTheoryMarks,
-                  },
-                ]
-              : []),
-          ]
+                  }]
+                : []),
+            ];
 
-          if (activeComponents.length !== expectedComponents.length) {
-            throw new Error(
-              `${subjectName}: expected ${expectedComponents.length} active assessment components for ${mode} mode with ${hasTheory ? "Theory" : "no Theory"}, but found ${activeComponents.length}.`
-            )
-          }
+            if (activeComponents.length !== expectedComponents.length) {
+              throw new Error(
+                `${subjectName}: expected ${expectedComponents.length} active assessment components for ${mode} mode with ${hasTheory ? "Theory" : "no Theory"}, but found ${activeComponents.length}.`
+              );
+            }
 
-          for (const expected of expectedComponents) {
-            const matches = activeComponents.filter(
+            for (const expected of expectedComponents) {
+              const matches = activeComponents.filter(
+                (component) => component.templateComponent?.code === expected.code
+              );
+
+              if (matches.length !== 1) {
+                throw new Error(
+                  `${subjectName}: expected exactly one active "${expected.name}" component, but found ${matches.length}.`
+                );
+              }
+
+              const component = matches[0];
+              const maximum = Number(component.maxScore);
+              const weight = Number(component.weightPercentage);
+
+              if (
+                !Number.isFinite(maximum) ||
+                !Number.isFinite(weight) ||
+                maximum !== expected.maxScore ||
+                weight !== expected.weight
+              ) {
+                throw new Error(
+                  `${subjectName}: "${expected.name}" must have a maximum score of ${expected.maxScore} and a weight of ${expected.weight}%.`
+                );
+              }
+            }
+
+            const expectedCodes = new Set(
+              expectedComponents.map((item) => item.code)
+            );
+
+            const unexpected = activeComponents.find(
               (component) =>
-                component.templateComponent?.code === expected.code
-            )
+                !component.templateComponent?.code ||
+                !expectedCodes.has(component.templateComponent.code)
+            );
 
-            if (matches.length !== 1) {
+            if (unexpected) {
               throw new Error(
-                `${subjectName}: expected exactly one active "${expected.name}" component, but found ${matches.length}.`
-              )
+                `${subjectName}: unexpected active assessment component "${unexpected.name}" was found.`
+              );
             }
 
-            const component = matches[0]
-            const maximum = Number(component.maxScore)
-            const weight = Number(component.weightPercentage)
+            const totalWeight = round2(
+              activeComponents.reduce(
+                (total, component) => total + Number(component.weightPercentage),
+                0
+              )
+            );
 
-            if (
-              !Number.isFinite(maximum) ||
-              !Number.isFinite(weight) ||
-              maximum !== expected.maxScore ||
-              weight !== expected.weight
-            ) {
+            if (totalWeight !== 100) {
               throw new Error(
-                `${subjectName}: "${expected.name}" must have a maximum score of ${expected.maxScore} and a weight of ${expected.weight}%.`
-              )
-            }
-          }
-
-          const expectedCodes = new Set(
-            expectedComponents.map((item) => item.code)
-          )
-
-          const unexpected = activeComponents.find(
-            (component) =>
-              !component.templateComponent?.code ||
-              !expectedCodes.has(
-                component.templateComponent.code
-              )
-          )
-
-          if (unexpected) {
-            throw new Error(
-              `${subjectName}: unexpected active assessment component "${unexpected.name}" was found.`
-            )
-          }
-
-          const totalWeight = round2(
-            activeComponents.reduce(
-              (total, component) =>
-                total + Number(component.weightPercentage),
-              0
-            )
-          )
-
-          if (totalWeight !== 100) {
-            throw new Error(
-              `${subjectName}: active component weights total ${totalWeight}%, not 100%.`
-            )
-          }
-
-          // Validate CBT Objective examinations.
-          // Exam totals may differ from the configured Objective maximum.
-          // Learner scores are normalized during calculation.
-          if (mode === "CBT") {
-            const objectiveExams = objectiveComponent.exams
-
-            if (objectiveExams.length === 0) {
-              throw new Error(
-                `${subjectName}: CBT Objective mode requires at least one CBT examination linked to the Objective component.`
-              )
+                `${subjectName}: active component weights total ${totalWeight}%, not 100%.`
+              );
             }
 
-            for (const exam of objectiveExams) {
-              if (
-                exam.classId !== input.classId ||
-                exam.subjectId !== subjectId
-              ) {
+            if (mode === "CBT") {
+              const objectiveExams = objectiveComponent.exams;
+
+              if (objectiveExams.length === 0) {
                 throw new Error(
-                  `CBT examination "${exam.title}" does not belong to the configured class and subject.`
-                )
+                  `${subjectName}: CBT Objective mode requires at least one CBT examination linked to the Objective component.`
+                );
               }
 
-              if (exam.status !== "CLOSED") {
-                throw new Error(
-                  `CBT examination "${exam.title}" must be closed before term results can be calculated.`
-                )
-              }
+              for (const exam of objectiveExams) {
+                if (
+                  exam.classId !== input.classId ||
+                  exam.subjectId !== subjectId
+                ) {
+                  throw new Error(
+                    `CBT examination "${exam.title}" does not belong to the configured class and subject.`
+                  );
+                }
 
-              if (
-                exam.questions.length === 0 ||
-                !exam.questions.every(
-                  (question) =>
-                    question.questionType === "OBJECTIVE"
-                )
-              ) {
-                throw new Error(
-                  `CBT examination "${exam.title}" contains non-objective or missing questions.`
-                )
-              }
+                if (exam.status !== "CLOSED") {
+                  throw new Error(
+                    `CBT examination "${exam.title}" must be closed before term results can be calculated.`
+                  );
+                }
 
-              const examMaximum = Number(exam.totalMarks)
+                if (
+                  exam.questions.length === 0 ||
+                  !exam.questions.every(
+                    (question) => question.questionType === "OBJECTIVE"
+                  )
+                ) {
+                  throw new Error(
+                    `CBT examination "${exam.title}" contains non-objective or missing questions.`
+                  );
+                }
 
-              if (
-                !Number.isFinite(examMaximum) ||
-                examMaximum <= 0
-              ) {
-                throw new Error(
-                  `CBT examination "${exam.title}" has an invalid mark allocation.`
-                )
+                const examMaximum = Number(exam.totalMarks);
+
+                if (!Number.isFinite(examMaximum) || examMaximum <= 0) {
+                  throw new Error(
+                    `CBT examination "${exam.title}" has an invalid mark allocation.`
+                  );
+                }
               }
             }
           }
@@ -759,7 +823,7 @@ export async function calculateTermResults(
               // CBT Objective scores come only from submitted CBT results.
               // Normalize the combined raw CBT score to the configured
               // Objective maximum (20 or 60 marks).
-              if (code === "Obj" && mode === "CBT") {
+              if (code === "Obj" && (mode === "CBT" || (mode === "CUSTOM" && configurationBySubject.get(subjectId)?.usesCbtObjective))) {
                 let rawEarnedMarks = 0
                 let rawMaximumMarks = 0
 
