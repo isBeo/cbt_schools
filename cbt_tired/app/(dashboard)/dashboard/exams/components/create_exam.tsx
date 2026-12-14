@@ -114,14 +114,8 @@ export default function CreateExam({
             <Input id="title" name="title" required />
           </div>
 
-          <div>
-            <Label htmlFor="term">Term</Label>
-            <Input id="term" name="term" required />
-          </div>
-
-          <div>
-            <Label htmlFor="session">Session</Label>
-            <Input id="session" name="session" required />
+          <div className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground md:col-span-2">
+            The active academic session and term are applied automatically when this examination is created.
           </div>
 
           <div>
