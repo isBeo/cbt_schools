@@ -45,6 +45,11 @@ export default function ObjectiveConfigurationControl({
     useState<ObjectiveExamMode>(initialMode)
 
   const [hasTheory, setHasTheory] = useState(initialHasTheory)
+  const [customComponents, setCustomComponents] = useState(
+    () => components.map((component) => ({ ...component }))
+  )
+  const [customUsesCbtObjective, setCustomUsesCbtObjective] =
+    useState(initialUsesCbtObjective)
 
   const [message, setMessage] = useState("")
   const [messageType, setMessageType] = useState<
@@ -77,14 +82,14 @@ export default function ObjectiveConfigurationControl({
 
   const usesCbtObjective =
     objectiveExamMode === "CUSTOM"
-      ? initialUsesCbtObjective
+      ? customUsesCbtObjective
       : objectiveExamMode === "CBT"
 
   function handleSave() {
     setMessage("")
     setMessageType("")
 
-    if (!objective || !theory) {
+    if (objectiveExamMode !== "CUSTOM" && (!objective || !theory)) {
       setMessage(
         "Objective and Theory components could not be found. Refresh the page and try again."
       )
@@ -92,7 +97,7 @@ export default function ObjectiveConfigurationControl({
       return
     }
 
-    if (!hasTheory && objectiveExamMode === "NONE") {
+    if (objectiveExamMode !== "CUSTOM" && !hasTheory && objectiveExamMode === "NONE") {
       setMessage(
         "You cannot disable both Objective and Theory examinations. Select CBT or paper-and-pencil Objective."
       )
@@ -106,34 +111,16 @@ export default function ObjectiveConfigurationControl({
 
     if (!confirmed) return
 
-    const customComponents =
+    const customSettings =
       objectiveExamMode === "CUSTOM"
-        ? components.map((component) => {
-            if (component.code === "Obj") {
-              return {
-                id: component.id,
-                isActive: true,
-                maxScore: hasTheory ? 20 : 60,
-                weightPercentage: hasTheory ? 20 : 60,
-              }
-            }
-
-            if (component.code === "Theory") {
-              return {
-                id: component.id,
-                isActive: hasTheory,
-                maxScore: hasTheory ? 40 : 0,
-                weightPercentage: hasTheory ? 40 : 0,
-              }
-            }
-
-            return {
-              id: component.id,
-              isActive: component.isActive,
-              maxScore: component.maxScore,
-              weightPercentage: component.weightPercentage,
-            }
-          })
+        ? customComponents.map((component) => ({
+            id: component.id,
+            isActive: component.isActive,
+            maxScore: component.isActive ? component.maxScore : 0,
+            weightPercentage: component.isActive
+              ? component.weightPercentage
+              : 0,
+          }))
         : undefined
 
     startTransition(async () => {
@@ -144,9 +131,9 @@ export default function ObjectiveConfigurationControl({
           sessionId,
           termId,
           objectiveExamMode,
-          usesCbtObjective,
+          usesCbtObjective: objectiveExamMode === "CUSTOM" ? customUsesCbtObjective : usesCbtObjective,
           hasTheory,
-          components: customComponents,
+          components: customSettings,
           confirmChange: true,
         })
 
@@ -238,6 +225,24 @@ export default function ObjectiveConfigurationControl({
             <input
               type="radio"
               name="objectiveExamMode"
+              value="CUSTOM"
+              checked={objectiveExamMode === "CUSTOM"}
+              onChange={() => setObjectiveExamMode("CUSTOM")}
+              disabled={isPending}
+              className="mt-1"
+            />
+            <span>
+              <span className="block text-sm font-medium">Custom assessment</span>
+              <span className="mt-1 block text-xs text-muted-foreground">
+                Choose components and set their marks and weights to total 100%.
+              </span>
+            </span>
+          </label>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+            <input
+              type="radio"
+              name="objectiveExamMode"
               value="NONE"
               checked={objectiveExamMode === "NONE"}
               onChange={() => setObjectiveExamMode("NONE")}
@@ -264,6 +269,113 @@ export default function ObjectiveConfigurationControl({
         )}
       </div>
 
+      {objectiveExamMode === "CUSTOM" && (
+        <div className="space-y-3 rounded-lg border p-4">
+          <div>
+            <h3 className="font-semibold">Custom component settings</h3>
+            <p className="text-sm text-muted-foreground">
+              Activate the components you use. Set each maximum mark and percentage weight.
+              Active weights must add up to exactly 100%.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            {customComponents.map((component) => (
+              <div key={component.id} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[1fr_100px_120px] sm:items-center">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={component.isActive}
+                    disabled={isPending}
+                    onChange={(event) =>
+                      setCustomComponents((current) =>
+                        current.map((item) =>
+                          item.id === component.id
+                            ? { ...item, isActive: event.target.checked }
+                            : item
+                        )
+                      )
+                    }
+                  />
+                  {component.name}
+                </label>
+                <label className="text-xs text-muted-foreground">
+                  Maximum marks
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={component.isActive ? component.maxScore : 0}
+                    disabled={!component.isActive || isPending}
+                    onChange={(event) =>
+                      setCustomComponents((current) =>
+                        current.map((item) =>
+                          item.id === component.id
+                            ? { ...item, maxScore: Number(event.target.value) }
+                            : item
+                        )
+                      )
+                    }
+                    className="mt-1 h-10 w-full rounded-md border bg-background px-2 text-sm"
+                  />
+                </label>
+                <label className="text-xs text-muted-foreground">
+                  Weight (%)
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={component.isActive ? component.weightPercentage : 0}
+                    disabled={!component.isActive || isPending}
+                    onChange={(event) =>
+                      setCustomComponents((current) =>
+                        current.map((item) =>
+                          item.id === component.id
+                            ? { ...item, weightPercentage: Number(event.target.value) }
+                            : item
+                        )
+                      )
+                    }
+                    className="mt-1 h-10 w-full rounded-md border bg-background px-2 text-sm"
+                  />
+                </label>
+              </div>
+            ))}
+          </div>
+
+          {customComponents.some((component) => component.code === "Obj" && component.isActive) && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={customUsesCbtObjective}
+                disabled={isPending}
+                onChange={(event) => setCustomUsesCbtObjective(event.target.checked)}
+              />
+              Retrieve Objective scores from submitted CBT results
+            </label>
+          )}
+
+          <div className="rounded-md bg-muted p-3 text-sm">
+            Active weight total:{" "}
+            <strong>
+              {customComponents
+                .filter((component) => component.isActive)
+                .reduce((sum, component) => sum + component.weightPercentage, 0)
+                .toFixed(2)}%
+            </strong>
+            {Math.abs(
+              customComponents
+                .filter((component) => component.isActive)
+                .reduce((sum, component) => sum + component.weightPercentage, 0) - 100
+            ) > 0.01 && (
+              <span className="ml-2 text-destructive">Must total 100%.</span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {objectiveExamMode !== "CUSTOM" && (
       <div className="space-y-3">
         <p className="text-sm font-medium">
           2. Theory examination
@@ -288,6 +400,9 @@ export default function ObjectiveConfigurationControl({
         </label>
       </div>
 
+      )}
+
+      {objectiveExamMode !== "CUSTOM" && (
       <div className="rounded-lg bg-muted/50 p-4">
         <p className="text-sm font-semibold">
           Assessment allocation
@@ -334,6 +449,8 @@ export default function ObjectiveConfigurationControl({
           Class Activities (10) retain their existing allocations.
         </p>
       </div>
+
+      )}
 
       {message && (
         <div
