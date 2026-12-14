@@ -324,6 +324,14 @@ export async function updateSubjectObjectiveConfiguration(
 
           updates.push(...input.components!)
         } else {
+          // Standard modes always require both component records.
+          // The CUSTOM mode intentionally permits either to be absent.
+          if (!objective || !theory) {
+            throw new Error(
+              "Objective and Theory assessment components must exist before changing this setting."
+            )
+          }
+
           nextUsesCbtObjective = input.objectiveExamMode === "CBT"
 
           const objectiveEnabled = input.objectiveExamMode !== "NONE"
@@ -450,7 +458,7 @@ export async function updateSubjectObjectiveConfiguration(
           ])
 
           const preservingCbtObjective =
-            setting.id === objective.id && nextUsesCbtObjective
+            setting.id === objective?.id && nextUsesCbtObjective
 
           if (
             manualScores > 0 ||
@@ -475,6 +483,7 @@ export async function updateSubjectObjectiveConfiguration(
           nextUsesCbtObjective
 
         if (
+          objective &&
           objectiveSourceChanged &&
           !changedComponents.some(
             (component) => component.id === objective.id
