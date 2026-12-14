@@ -12,15 +12,6 @@ type FinalizeTermResultsInput = {
   termId: number
 }
 
-const REQUIRED_COMPONENT_CODES = [
-  "FIRST_TEST",
-  "SECOND_TEST",
-  "ASSIGNMENT",
-  "CLASS_ACTIVITIES",
-  "Obj",
-  "Theory",
-] as const
-
 export async function finalizeTermResults(
   input: FinalizeTermResultsInput
 ) {
@@ -124,25 +115,39 @@ export async function finalizeTermResults(
         const studentIds = students.map((student) => student.id)
 
         // Load the actual active assessment configuration.
-        const configuredComponents =
-          await tx.assessmentComponent.findMany({
-            where: {
-              schoolId,
-              classId: input.classId,
-              sessionId: input.sessionId,
-              termId: input.termId,
-              isActive: true,
-            },
-            select: {
-              id: true,
-              subjectId: true,
-              templateComponent: {
-                select: {
-                  code: true,
+        const [configuredComponents, configurations] =
+          await Promise.all([
+            tx.assessmentComponent.findMany({
+              where: {
+                schoolId,
+                classId: input.classId,
+                sessionId: input.sessionId,
+                termId: input.termId,
+                isActive: true,
+              },
+              select: {
+                id: true,
+                subjectId: true,
+                maxScore: true,
+                weightPercentage: true,
+                subject: {
+                  select: { schoolId: true },
                 },
               },
-            },
-          })
+            }),
+            tx.subjectAssessmentConfiguration.findMany({
+              where: {
+                schoolId,
+                classId: input.classId,
+                sessionId: input.sessionId,
+                termId: input.termId,
+              },
+              select: {
+                subjectId: true,
+                objectiveExamMode: true,
+              },
+            }),
+          ])
 
         if (configuredComponents.length === 0) {
           throw new Error(
@@ -150,48 +155,70 @@ export async function finalizeTermResults(
           )
         }
 
-        const configuredBySubject = new Map<
-          number,
-          Map<string, number>
-        >()
+        const configuredBySubject = new Map<number, Set<number>>()
 
         for (const component of configuredComponents) {
-          const code = component.templateComponent?.code
-
-          if (!code) {
+          if (component.subject.schoolId !== schoolId) {
             throw new Error(
-              "An assessment component has no template code. Correct the assessment configuration before finalization."
+              "An assessment component references a subject outside this school."
             )
           }
 
-          const subjectMap =
-            configuredBySubject.get(component.subjectId) ??
-            new Map<string, number>()
-
-          if (subjectMap.has(code)) {
-            throw new Error(
-              `Duplicate assessment component "${code}" found. Correct the assessment configuration before finalization.`
-            )
-          }
-
-          subjectMap.set(code, component.id)
-          configuredBySubject.set(component.subjectId, subjectMap)
-        }
-
-        // Validate that each configured subject has exactly six components.
-        for (const [subjectId, componentMap] of configuredBySubject) {
-          const missingCodes = REQUIRED_COMPONENT_CODES.filter(
-            (code) => !componentMap.has(code)
-          )
+          const maximum = Number(component.maxScore)
+          const weight = Number(component.weightPercentage)
 
           if (
-            missingCodes.length > 0 ||
-            componentMap.size !== REQUIRED_COMPONENT_CODES.length
+            !Number.isFinite(maximum) ||
+            maximum <= 0 ||
+            !Number.isFinite(weight) ||
+            weight <= 0 ||
+            weight > 100
           ) {
             throw new Error(
-              `Subject ID ${subjectId} does not have exactly the six required assessment components. Recalculate and correct the assessment configuration first.`
+              "An active assessment component has invalid marks or weight. Correct the assessment configuration before finalization."
             )
           }
+
+          const ids = configuredBySubject.get(component.subjectId) ?? new Set<number>()
+          ids.add(component.id)
+          configuredBySubject.set(component.subjectId, ids)
+        }
+
+        for (const [subjectId, componentIds] of configuredBySubject) {
+          const configuration = configurations.find(
+            (item) => item.subjectId === subjectId
+          )
+
+          if (!configuration) {
+            throw new Error(
+              `Subject ID ${subjectId} has no assessment configuration for this academic period.`
+            )
+          }
+
+          const totalWeight = configuredComponents
+            .filter((component) => component.subjectId === subjectId)
+            .reduce(
+              (total, component) => total + Number(component.weightPercentage),
+              0
+            )
+
+          if (Math.abs(totalWeight - 100) > 0.01) {
+            throw new Error(
+              `Subject ID ${subjectId} has active component weights totalling ${totalWeight}%, not 100%.`
+            )
+          }
+
+          if (componentIds.size === 0) {
+            throw new Error(
+              `Subject ID ${subjectId} has no active assessment components.`
+            )
+          }
+        }
+
+        if (configurations.length !== configuredBySubject.size) {
+          throw new Error(
+            "Assessment configurations and active subject components do not match. Recalculate the draft results before finalization."
+          )
         }
 
         const results = await tx.termResult.findMany({
@@ -308,12 +335,11 @@ export async function finalizeTermResults(
         // Verify the exact six configured component IDs for every subject.
         for (const result of results) {
           for (const subject of result.subjectResults) {
-            const expectedComponents =
-              configuredBySubject.get(subject.subjectId)
+            const expectedIds = configuredBySubject.get(subject.subjectId)
 
-            if (!expectedComponents) {
+            if (!expectedIds) {
               throw new Error(
-                "A subject result has no matching assessment configuration."
+                "A subject result has no matching active assessment configuration."
               )
             }
 
@@ -322,17 +348,15 @@ export async function finalizeTermResults(
               .filter((id): id is number => id !== null)
 
             const actualIdSet = new Set(actualIds)
-            const expectedIds = new Set(expectedComponents.values())
 
-            const hasAllComponents =
-              actualIds.length === REQUIRED_COMPONENT_CODES.length &&
-              actualIdSet.size === REQUIRED_COMPONENT_CODES.length &&
-              expectedIds.size === REQUIRED_COMPONENT_CODES.length &&
+            const hasExactComponents =
+              actualIds.length === expectedIds.size &&
+              actualIdSet.size === expectedIds.size &&
               [...expectedIds].every((id) => actualIdSet.has(id))
 
-            if (!hasAllComponents) {
+            if (!hasExactComponents) {
               throw new Error(
-                `A subject result for learner ID ${result.studentId} is missing one or more of its six configured assessment components. Recalculate the draft results before finalization.`
+                `A subject result for learner ID ${result.studentId} does not contain the exact active assessment components configured for subject ID ${subject.subjectId}. Recalculate the draft results before finalization.`
               )
             }
           }
@@ -384,7 +408,7 @@ export async function finalizeTermResults(
               termId: input.termId,
               studentCount: students.length,
               subjectCount: expectedSubjectCount,
-              componentCount: REQUIRED_COMPONENT_CODES.length,
+              componentCount: configuredComponents.length,
               finalizedResultCount: updateResult.count,
               finalizedAt: finalizedAt.toISOString(),
             },
