@@ -138,12 +138,10 @@ export default async function ScoreEntryPage({
       ? await prisma.subject.findMany({
           where: {
             schoolId,
-            assessmentComponents: {
+            classSubjects: {
               some: {
+                schoolId,
                 classId: selectedClass.id,
-                sessionId: currentSession!.id,
-                termId: currentTerm!.id,
-                isActive: true,
               },
             },
             ...(role === "TEACHER"
@@ -691,7 +689,10 @@ export default async function ScoreEntryPage({
             </p>
           )}
 
-          {selectedSubject && currentSession && currentTerm && (
+          {selectedSubject &&
+            currentSession &&
+            currentTerm &&
+            configurationComponents.some((component) => component.isActive) && (
             <ObjectiveConfigurationControl
               key={`${selectedClass.id}-${selectedSubject.id}-${objectiveExamMode}-${usesCbtObjective}-${hasTheory}-${componentConfigurationKey}`}
               classId={selectedClass.id}
@@ -713,7 +714,24 @@ export default async function ScoreEntryPage({
             />
           )}
 
-          {selectedSubject && (
+          {selectedSubject &&
+            !configurationComponents.some((component) => component.isActive) && (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
+                <p className="font-medium">Assessment components not configured</p>
+                <p className="mt-1 text-muted-foreground">
+                  {selectedSubject.name} is assigned to this class, but it has no active assessment components for the current term. Apply the school assessment template to this class-subject pair before entering scores.
+                </p>
+                <Link
+                  href="/dashboard/assessment-components"
+                  className="mt-3 inline-flex font-medium text-primary underline underline-offset-4"
+                >
+                  Open Assessment Components
+                </Link>
+              </div>
+            )}
+
+          {selectedSubject &&
+            configurationComponents.some((component) => component.isActive) && (
             <>
               <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-6">
                 <div>
