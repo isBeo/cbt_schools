@@ -110,10 +110,16 @@ export async function calculateTermResults(
           )
         }
 
-        const assignedSubjects = await tx.teacherAssignment.findMany({
+        // The registered class curriculum is the source of truth for
+        // subjects included in official results. Teacher assignments govern
+        // teaching access, not whether a subject belongs to the class.
+        const classSubjects = await tx.classSubject.findMany({
           where: {
+            schoolId,
             classId: input.classId,
-            class: { schoolId },
+            subject: {
+              is: { schoolId },
+            },
           },
           select: {
             subjectId: true,
@@ -121,14 +127,18 @@ export async function calculateTermResults(
               select: { name: true },
             },
           },
-          distinct: ["subjectId"],
+          orderBy: {
+            subject: { name: "asc" },
+          },
         })
 
-        if (assignedSubjects.length === 0) {
-          throw new Error("No subjects are assigned to this class.")
+        if (classSubjects.length === 0) {
+          throw new Error(
+            "No subjects are registered for this class. Add the class subjects before calculating term results."
+          )
         }
 
-        const subjectIds = assignedSubjects.map(
+        const subjectIds = classSubjects.map(
           (item) => item.subjectId
         )
 
@@ -277,7 +287,7 @@ export async function calculateTermResults(
             allComponentsBySubject.get(subjectId) ?? []
 
           const subjectName =
-            assignedSubjects.find(
+            classSubjects.find(
               (item) => item.subjectId === subjectId
             )?.subject.name ?? `Subject ${subjectId}`
 
