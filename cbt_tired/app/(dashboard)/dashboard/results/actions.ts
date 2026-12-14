@@ -809,12 +809,12 @@ export async function calculateTermResults(
             scoreCompletionIssues.length - displayedIssues.length
 
           throw new Error(
-            `Results were not calculated. ${scoreCompletionIssues.length} required score issue(s) need attention:\\n\\n` +
-            displayedIssues.map((issue, index) => `${index + 1}. ${issue}`).join("\\n") +
+            `Results were not calculated. ${scoreCompletionIssues.length} required score issue(s) need attention:\n\n` +
+            displayedIssues.map((issue, index) => `${index + 1}. ${issue}`).join("\n") +
             (remainingCount > 0
-              ? `\\n\\n…and ${remainingCount} more issue(s).`
+              ? `\n\n…and ${remainingCount} more issue(s).`
               : "") +
-            "\\n\\nComplete the listed scores in Learner Score Entry, then calculate again."
+            "\n\nComplete the listed scores in Learner Score Entry, then calculate again."
           )
         }
 
