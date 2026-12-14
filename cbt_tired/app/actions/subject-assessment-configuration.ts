@@ -264,13 +264,20 @@ export async function updateSubjectObjectiveConfiguration(
           (component) => component.templateComponent?.code === "Theory"
         )
 
-        if (!objective || !theory) {
+        if (
+          input.objectiveExamMode !== "CUSTOM" &&
+          (!objective || !theory)
+        ) {
           throw new Error(
             "Objective and Theory assessment components must exist before changing this setting."
           )
         }
 
-        if (!nextHasTheory && input.objectiveExamMode === "NONE") {
+        if (
+          input.objectiveExamMode !== "CUSTOM" &&
+          !nextHasTheory &&
+          input.objectiveExamMode === "NONE"
+        ) {
           throw new Error(
             "You cannot disable both Objective and Theory examinations. Select CBT or paper-and-pencil Objective when Theory is disabled."
           )
@@ -293,52 +300,25 @@ export async function updateSubjectObjectiveConfiguration(
             )
           }
 
-          const objectiveSetting = input.components!.find(
-            (setting) => setting.id === objective.id
-          )
-
-          const theorySetting = input.components!.find(
-            (setting) => setting.id === theory.id
-          )
-
-          if (!objectiveSetting || !theorySetting) {
-            throw new Error(
-              "The Objective or Theory component setting is missing."
-            )
-          }
-
           if (
             nextUsesCbtObjective &&
-            !objectiveSetting.isActive
+            !input.components!.some(
+              (setting) =>
+                setting.id === objective?.id && setting.isActive
+            )
           ) {
             throw new Error(
               "CBT Objective can only be selected when the Objective component is active."
             )
           }
 
-          if (!nextHasTheory) {
-            if (
-              !objectiveSetting.isActive ||
-              objectiveSetting.maxScore !== 60 ||
-              objectiveSetting.weightPercentage !== 60
-            ) {
-              throw new Error(
-                "When Theory is disabled, Objective must be active with 60 marks and 60% weight."
-              )
-            }
+          const activeWeight = input.components!
+            .filter((setting) => setting.isActive)
+            .reduce((total, setting) => total + setting.weightPercentage, 0)
 
-            if (
-              theorySetting.isActive ||
-              theorySetting.maxScore !== 0 ||
-              theorySetting.weightPercentage !== 0
-            ) {
-              throw new Error(
-                "When Theory is disabled, the Theory component must be inactive with zero marks and zero weight."
-              )
-            }
-          } else if (!theorySetting.isActive) {
+          if (Math.abs(activeWeight - 100) > 0.01) {
             throw new Error(
-              "The Theory component must be active when Theory examination is enabled."
+              "The active assessment component weights must total exactly 100%."
             )
           }
 
@@ -362,13 +342,13 @@ export async function updateSubjectObjectiveConfiguration(
 
           updates.push(
             {
-              id: objective.id,
+              id: objective!.id,
               isActive: objectiveEnabled,
               maxScore: objectiveMaximum,
               weightPercentage: objectiveMaximum,
             },
             {
-              id: theory.id,
+              id: theory!.id,
               isActive: nextHasTheory,
               maxScore: theoryMaximum,
               weightPercentage: theoryMaximum,
