@@ -105,6 +105,18 @@ async function validateComponentConfiguration(
   const maximumScore = Number(component.maxScore)
   const weightPercentage = Number(component.weightPercentage)
 
+  // Custom assessments define their own marks and weights. Do not apply
+  // the standard 20/20, 40/40 or 60/60 Objective/Theory allocations.
+  if (mode === "CUSTOM") {
+    if (code === "Obj" && usesCbtObjective) {
+      throw new Error(
+        "Manual Objective entry is disabled. This custom assessment uses submitted CBT Objective results."
+      )
+    }
+
+    return
+  }
+
   if (mode === "NONE" && !hasTheory) {
     throw new Error(
       "Invalid assessment configuration. At least one of Objective or Theory must be available."
