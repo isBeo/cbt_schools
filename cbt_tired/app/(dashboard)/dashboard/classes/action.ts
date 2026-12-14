@@ -126,3 +126,80 @@ export async function deleteClass(id: number) {
     }
   }
 }
+
+
+export async function assignSubjectToClass(classId: number, subjectId: number) {
+  const admin = await getSchoolAdmin()
+
+  if (!admin) {
+    return { success: false, message: "You are not authorised." }
+  }
+
+  if (
+    !Number.isInteger(classId) ||
+    classId < 1 ||
+    !Number.isInteger(subjectId) ||
+    subjectId < 1
+  ) {
+    return { success: false, message: "Select a valid class and subject." }
+  }
+
+  try {
+    const [schoolClass, subject] = await Promise.all([
+      prisma.class.findFirst({
+        where: { id: classId, schoolId: admin.schoolId },
+        select: { id: true },
+      }),
+      prisma.subject.findFirst({
+        where: { id: subjectId, schoolId: admin.schoolId },
+        select: { id: true },
+      }),
+    ])
+
+    if (!schoolClass || !subject) {
+      return {
+        success: false,
+        message: "The selected class or subject does not belong to your school.",
+      }
+    }
+
+    const existing = await prisma.classSubject.findUnique({
+      where: {
+        classId_subjectId: { classId, subjectId },
+      },
+      select: { id: true },
+    })
+
+    if (existing) {
+      return {
+        success: true,
+        message: "This subject is already assigned to the selected class.",
+      }
+    }
+
+    await prisma.classSubject.create({
+      data: {
+        schoolId: admin.schoolId,
+        classId,
+        subjectId,
+      },
+    })
+
+    revalidatePath(route)
+    revalidatePath("/dashboard/subjects")
+    revalidatePath("/dashboard/results/score-entry")
+    revalidatePath("/dashboard/assessment-components")
+
+    return {
+      success: true,
+      message: "Subject assigned to class successfully.",
+    }
+  } catch (error) {
+    console.error("assignSubjectToClass:", error)
+
+    return {
+      success: false,
+      message: "Unable to assign this subject. Please refresh and try again.",
+    }
+  }
+}
