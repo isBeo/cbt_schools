@@ -303,17 +303,17 @@ export async function applyAssessmentTemplate() {
       }
 
       // Only include assignments where both records belong to this school.
-      const assignments = await tx.teacherAssignment.findMany({
-        where: {
-          class: { schoolId: admin.schoolId },
-          subject: { schoolId: admin.schoolId },
-        },
-        select: {
-          classId: true,
-          subjectId: true,
-        },
-        distinct: ["classId", "subjectId"],
-      })
+     const assignments = await tx.classSubject.findMany({
+  where: {
+    schoolId: admin.schoolId,
+    class: { schoolId: admin.schoolId },
+    subject: { schoolId: admin.schoolId },
+  },
+  select: {
+    classId: true,
+    subjectId: true,
+  },
+})
 
       if (assignments.length === 0) {
         return {

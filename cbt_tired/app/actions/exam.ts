@@ -1,3 +1,4 @@
+
 "use server"
 
 import { Prisma } from "@/lib/generated/prisma/client"
@@ -22,7 +23,11 @@ async function getAuthorizedExam(examId: number) {
 
   const { id, role, schoolId } = session.user
 
-  if (role !== "SUPER_ADMIN" && role !== "SCHOOL_ADMIN" && role !== "TEACHER") {
+  if (
+    role !== "SUPER_ADMIN" &&
+    role !== "SCHOOL_ADMIN" &&
+    role !== "TEACHER"
+  ) {
     throw new Error("You are not authorized to manage exams.")
   }
 
@@ -341,7 +346,6 @@ export async function submitExam(data: SubmitExamInput) {
 
   const studentId = studentRecord.id
 
-  // Return a minimal response if this attempt was already submitted.
   async function getExistingResult() {
     const attempt = await prisma.examAttempt.findUnique({
       where: {
@@ -422,7 +426,6 @@ export async function submitExam(data: SubmitExamInput) {
           throw new Error("This exam attempt is invalid.")
         }
 
-        // IDEMPOTENCY: return only the attempt ID on a retry.
         if (attempt.status !== "IN_PROGRESS") {
           const existingResult = await tx.result.findUnique({
             where: { attemptId: attempt.id },
@@ -528,13 +531,11 @@ export async function submitExam(data: SubmitExamInput) {
           })),
         })
 
-        // Calculate the student's percentage, rounded to two decimals.
         const percentage =
           totalMarks === 0
             ? 0
             : Number(((score / totalMarks) * 100).toFixed(2))
 
-        // Retrieve the grading scale configured by this student's school.
         const gradingScale = await tx.gradingScale.findFirst({
           where: {
             schoolId: student.schoolId,
@@ -552,14 +553,12 @@ export async function submitExam(data: SubmitExamInput) {
           )
         }
 
-        const grade = gradingScale.grade
-
         const result = await tx.result.create({
           data: {
             attemptId: attempt.id,
             score,
             percentage,
-            grade,
+            grade: gradingScale.grade,
           },
         })
 
@@ -572,7 +571,6 @@ export async function submitExam(data: SubmitExamInput) {
           })),
         })
 
-        // Do not expose score, percentage, grade, or result ID to students.
         return {
           success: true,
           attemptId: attempt.id,
@@ -584,7 +582,6 @@ export async function submitExam(data: SubmitExamInput) {
       }
     )
   } catch (error) {
-    // A concurrent request may have completed the submission.
     const existingResult = await getExistingResult()
 
     if (existingResult) {
@@ -683,6 +680,7 @@ export async function draftExam(examId: number) {
 }
 
 // CREATE EXAM FROM DATABASE QUESTION BANK
+
 export async function createExam(formData: FormData) {
   const session = await auth()
 
@@ -692,7 +690,11 @@ export async function createExam(formData: FormData) {
 
   const { id, role, schoolId } = session.user
 
-  if (role !== "SUPER_ADMIN" && role !== "SCHOOL_ADMIN" && role !== "TEACHER") {
+  if (
+    role !== "SUPER_ADMIN" &&
+    role !== "SCHOOL_ADMIN" &&
+    role !== "TEACHER"
+  ) {
     throw new Error("You are not authorized to create exams.")
   }
 
@@ -703,13 +705,14 @@ export async function createExam(formData: FormData) {
   const durationMinutes = Number(formData.get("durationMinutes"))
   const classId = Number(formData.get("classId"))
   const subjectId = Number(formData.get("subjectId"))
-  const assessmentComponentId = Number(formData.get("assessmentComponentId"))
+  const assessmentComponentId = Number(
+    formData.get("assessmentComponentId")
+  )
 
   const bankQuestionIds = formData
     .getAll("bankQuestionIds")
     .map((value) => Number(value))
 
-  // Validate required text fields.
   if (
     typeof title !== "string" ||
     !title.trim() ||
@@ -721,7 +724,6 @@ export async function createExam(formData: FormData) {
     throw new Error("Please provide all required exam details.")
   }
 
-  // Validate numeric fields and question selection.
   if (
     !Number.isInteger(durationMinutes) ||
     durationMinutes <= 0 ||
@@ -740,7 +742,6 @@ export async function createExam(formData: FormData) {
     throw new Error("Invalid exam details or question selection.")
   }
 
-  // Confirm that the class and subject exist.
   const [classRecord, subjectRecord] = await Promise.all([
     prisma.class.findUnique({
       where: { id: classId },
@@ -766,14 +767,12 @@ export async function createExam(formData: FormData) {
     throw new Error("Class and subject must belong to the same school.")
   }
 
-  // SCHOOL_ADMIN can only create exams for their own school.
   if (role === "SCHOOL_ADMIN") {
     if (!schoolId || classRecord.schoolId !== schoolId) {
       throw new Error("You can only create exams for your own school.")
     }
   }
 
-  // TEACHER must be assigned to the selected class and subject.
   if (role === "TEACHER") {
     const teacherId = Number(id)
 
@@ -796,7 +795,6 @@ export async function createExam(formData: FormData) {
     }
   }
 
-  // Get the school's current academic session.
   const activeSession = await prisma.academicSession.findFirst({
     where: {
       schoolId: classRecord.schoolId,
@@ -811,7 +809,6 @@ export async function createExam(formData: FormData) {
     throw new Error("There is no active academic session for this school.")
   }
 
-  // Get the current term belonging to that session.
   const activeTerm = await prisma.academicTerm.findFirst({
     where: {
       schoolId: classRecord.schoolId,
@@ -827,8 +824,6 @@ export async function createExam(formData: FormData) {
     throw new Error("There is no active academic term for this school.")
   }
 
-  // Verify that the selected assessment component belongs
-  // to this school, class, subject, session and term.
   const assessmentComponent = await prisma.assessmentComponent.findFirst({
     where: {
       id: assessmentComponentId,
@@ -839,6 +834,11 @@ export async function createExam(formData: FormData) {
       termId: activeTerm.id,
       isActive: true,
     },
+    include: {
+      templateComponent: {
+        select: { code: true },
+      },
+    },
   })
 
   if (!assessmentComponent) {
@@ -847,12 +847,10 @@ export async function createExam(formData: FormData) {
     )
   }
 
-  // Retrieve the selected questions from the database question bank.
+  // Fetch and validate the selected questions from the actual question bank.
   const bankQuestions = await prisma.bankQuestion.findMany({
     where: {
-      id: {
-        in: bankQuestionIds,
-      },
+      id: { in: bankQuestionIds },
       schoolId: classRecord.schoolId,
       classId,
       subjectId,
@@ -869,75 +867,155 @@ export async function createExam(formData: FormData) {
 
   if (bankQuestions.length !== bankQuestionIds.length) {
     throw new Error(
-      "Some selected questions are unavailable or do not belong to this class and subject."
+      "Some selected questions are unavailable or do not belong to this school, class and subject."
     )
   }
 
-  // Every objective question must have options and a correct answer.
-  if (
-    bankQuestions.some(
-      (question) =>
-        question.options.length < 2 ||
-        !question.options.some((option) => option.isCorrect)
+  // Preserve the order in which the teacher selected the questions.
+  const orderedQuestions = bankQuestionIds.map((questionId) => {
+    const question = bankQuestions.find(
+      (item) => item.id === questionId
     )
-  ) {
-    throw new Error(
-      "Every selected objective question must have at least two options and a correct answer."
-    )
-  }
 
-  // Calculate the total marks from the selected questions.
-  const totalMarks = bankQuestions.reduce(
+    if (!question) {
+      throw new Error("A selected question could not be found.")
+    }
+
+    return question
+  })
+
+  const totalMarks = orderedQuestions.reduce(
     (total, question) => total + question.marks,
     0
   )
 
   if (totalMarks <= 0) {
-    throw new Error("The selected questions have invalid total marks.")
+    throw new Error("The selected questions must have a valid total mark.")
   }
 
-  // Each CBT exam can use part of the component allocation.
-  // Combined CBT and manual usage is checked inside the transaction.
+  // Identify the Objective Examination component.
+  const isObjective =
+    assessmentComponent.templateComponent?.code === "Obj"
+
   const componentMaxScore = Number(assessmentComponent.maxScore)
+  const componentWeight = Number(assessmentComponent.weightPercentage)
 
-  // Preserve the order in which questions were selected.
-  const orderedQuestions = bankQuestionIds.map((questionId) =>
-    bankQuestions.find((question) => question.id === questionId)!
-  )
+  if (isObjective) {
+    const configuration =
+      await prisma.subjectAssessmentConfiguration.findUnique({
+        where: {
+          schoolId_classId_subjectId_sessionId_termId: {
+            schoolId: classRecord.schoolId,
+            classId,
+            subjectId,
+            sessionId: activeSession.id,
+            termId: activeTerm.id,
+          },
+        },
+        select: {
+          objectiveExamMode: true,
+          usesCbtObjective: true,
+        },
+      })
 
-  // Create the exam and copy its questions/options in one transaction.
+    const mode = configuration?.objectiveExamMode ?? "MANUAL"
+
+    const cbtObjectiveAllowed =
+      mode === "CBT" ||
+      (mode === "CUSTOM" && configuration?.usesCbtObjective === true)
+
+    if (!cbtObjectiveAllowed) {
+      throw new Error(
+        mode === "NONE"
+          ? "This subject is configured without an Objective examination."
+          : "This subject is configured for a manual Objective examination. You cannot create a CBT Objective examination."
+      )
+    }
+
+    // Standard CBT Objective retains the agreed 20 marks and 20%.
+    if (
+      mode === "CBT" &&
+      (componentMaxScore !== 20 || componentWeight !== 20)
+    ) {
+      throw new Error(
+        "The standard CBT Objective component must be configured as 20 marks and 20%."
+      )
+    }
+
+    // The CBT Objective examination must cover the entire configured component.
+    if (totalMarks !== componentMaxScore) {
+      throw new Error(
+        `The Objective CBT examination must total exactly ${componentMaxScore} marks. The selected questions currently total ${totalMarks} marks.`
+      )
+    }
+  }
+
+  // Create the exam and its questions atomically.
   await prisma.$transaction(
     async (tx) => {
-      // Calculate how much of this component has already been allocated.
-      const [cbtUsage, manualUsage] = await Promise.all([
-        tx.exam.aggregate({
-          where: {
-            assessmentComponentId: assessmentComponent.id,
-          },
-          _sum: {
-            totalMarks: true,
-          },
-        }),
-        tx.manualExam.aggregate({
-          where: {
-            assessmentComponentId: assessmentComponent.id,
-          },
-          _sum: {
-            totalMarks: true,
-          },
-        }),
-      ])
+      if (isObjective) {
+        // Objective CBT and manual fallback are mutually exclusive.
+        const [existingCbtExam, existingManualExam] = await Promise.all([
+          tx.exam.findFirst({
+            where: {
+              assessmentComponentId: assessmentComponent.id,
+            },
+            select: { id: true },
+          }),
 
-      const usedMarks =
-        Number(cbtUsage._sum.totalMarks ?? 0) +
-        Number(manualUsage._sum.totalMarks ?? 0)
+          tx.manualExam.findFirst({
+            where: {
+              assessmentComponentId: assessmentComponent.id,
+            },
+            select: { id: true },
+          }),
+        ])
 
-      const remainingMarks = componentMaxScore - usedMarks
+        if (existingCbtExam) {
+          throw new Error(
+            "An Objective CBT examination already exists for this component. Multiple CBT examinations cannot be used to make up the Objective Examination."
+          )
+        }
 
-      if (totalMarks > remainingMarks) {
-        throw new Error(
-          `Only ${Math.max(0, remainingMarks)} marks remain in ${assessmentComponent.name}. You cannot create an exam worth ${totalMarks} marks.`
-        )
+        if (existingManualExam) {
+          throw new Error(
+            "A manual Objective fallback examination already exists for this component. You cannot create a CBT examination as well."
+          )
+        }
+      } else {
+        // Other components may contain multiple CBT/manual assessments,
+        // provided their combined allocation does not exceed maxScore.
+        const [cbtUsage, manualUsage] = await Promise.all([
+          tx.exam.aggregate({
+            where: {
+              assessmentComponentId: assessmentComponent.id,
+            },
+            _sum: {
+              totalMarks: true,
+            },
+          }),
+
+          tx.manualExam.aggregate({
+            where: {
+              assessmentComponentId: assessmentComponent.id,
+            },
+            _sum: {
+              totalMarks: true,
+            },
+          }),
+        ])
+
+        const usedMarks =
+          Number(cbtUsage._sum.totalMarks ?? 0) +
+          Number(manualUsage._sum.totalMarks ?? 0)
+
+        const remainingMarks = componentMaxScore - usedMarks
+
+        if (totalMarks > remainingMarks) {
+          throw new Error(
+            `Only ${Math.max(0, remainingMarks)} marks remain in ${assessmentComponent.name}. You cannot create an exam worth ${totalMarks} marks.`
+          )
+        }
       }
 
       const exam = await tx.exam.create({
@@ -983,6 +1061,7 @@ export async function createExam(formData: FormData) {
   revalidatePath("/dashboard/exams")
   redirect("/dashboard/exams")
 }
+
 
 // DELETE EXAM
 export async function deleteExam(examId: number) {

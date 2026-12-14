@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { Prisma } from "@/lib/generated/prisma/client"
 
+
 export async function createManualExam(formData: FormData) {
   const session = await auth()
 
@@ -180,63 +181,126 @@ export async function createManualExam(formData: FormData) {
     const isObjective =
       assessmentComponent.templateComponent?.code === "Obj"
 
-    if (
-      isObjective &&
-      (Number(assessmentComponent.maxScore) !== 20 ||
-        Number(assessmentComponent.weightPercentage) !== 20)
-    ) {
+    const componentMaxScore = Number(assessmentComponent.maxScore)
+    const componentWeight = Number(
+      assessmentComponent.weightPercentage
+    )
+
+    if (totalMarks > componentMaxScore) {
       return {
         success: false,
-        message:
-          "The Objective component must be configured as 20 marks and 20%. Correct its assessment configuration before creating the fallback examination.",
+        message: `The examination cannot exceed the ${componentMaxScore} marks allocated to ${assessmentComponent.name}.`,
       }
     }
 
-    if (isObjective && totalMarks !== 20) {
-      return {
-        success: false,
-        message:
-          "The manual Objective fallback examination must be worth exactly 20 marks.",
+    if (isObjective) {
+      const configuration =
+        await prisma.subjectAssessmentConfiguration.findUnique({
+          where: {
+            schoolId_classId_subjectId_sessionId_termId: {
+              schoolId,
+              classId,
+              subjectId,
+              sessionId: activeSession.id,
+              termId: activeTerm.id,
+            },
+          },
+          select: {
+            objectiveExamMode: true,
+            usesCbtObjective: true,
+          },
+        })
+
+      const mode = configuration?.objectiveExamMode ?? "MANUAL"
+
+      const manualObjectiveAllowed =
+        mode === "MANUAL" ||
+        (mode === "CUSTOM" &&
+          configuration?.usesCbtObjective === false)
+
+      if (!manualObjectiveAllowed) {
+        return {
+          success: false,
+          message:
+            mode === "NONE"
+              ? "This subject is configured without an Objective examination."
+              : "This subject is configured for CBT Objective. You cannot create a manual Objective examination.",
+        }
+      }
+
+      // Standard manual Objective retains the agreed 20 marks and 20%.
+      if (
+        mode === "MANUAL" &&
+        (componentMaxScore !== 20 || componentWeight !== 20)
+      ) {
+        return {
+          success: false,
+          message:
+            "The standard manual Objective component must be configured as 20 marks and 20%. Correct its assessment configuration before creating the examination.",
+        }
+      }
+
+      // One manual Objective examination must cover the entire allocation.
+      if (totalMarks !== componentMaxScore) {
+        return {
+          success: false,
+          message: `The manual Objective examination must be worth exactly ${componentMaxScore} marks.`,
+        }
       }
     }
 
     const manualExam = await prisma.$transaction(
       async (tx: Prisma.TransactionClient) => {
-        const [cbtUsage, manualUsage] = await Promise.all([
-          tx.exam.aggregate({
-            where: {
-              assessmentComponentId: assessmentComponent.id,
-            },
-            _sum: { totalMarks: true },
-          }),
-          tx.manualExam.aggregate({
-            where: {
-              assessmentComponentId: assessmentComponent.id,
-            },
-            _sum: { totalMarks: true },
-          }),
-        ])
-
         if (isObjective) {
-          const existingManualExam = await tx.manualExam.findFirst({
-            where: {
-              assessmentComponentId: assessmentComponent.id,
-            },
-            select: { id: true },
-          })
+          // Objective must be either one CBT exam OR one manual exam.
+          const [existingCbtExam, existingManualExam] =
+            await Promise.all([
+              tx.exam.findFirst({
+                where: {
+                  assessmentComponentId: assessmentComponent.id,
+                },
+                select: { id: true },
+              }),
+              tx.manualExam.findFirst({
+                where: {
+                  assessmentComponentId: assessmentComponent.id,
+                },
+                select: { id: true },
+              }),
+            ])
+
+          if (existingCbtExam) {
+            throw new Error(
+              "A CBT Objective examination already exists for this component. You cannot create a manual Objective examination as well."
+            )
+          }
 
           if (existingManualExam) {
             throw new Error(
-              "A manual Objective fallback examination already exists for this component."
+              "A manual Objective examination already exists for this component. Only one Objective examination is allowed."
             )
           }
         } else {
+          const [cbtUsage, manualUsage] = await Promise.all([
+            tx.exam.aggregate({
+              where: {
+                assessmentComponentId: assessmentComponent.id,
+              },
+              _sum: { totalMarks: true },
+            }),
+            tx.manualExam.aggregate({
+              where: {
+                assessmentComponentId: assessmentComponent.id,
+              },
+              _sum: { totalMarks: true },
+            }),
+          ])
+
           const usedMarks =
             Number(cbtUsage._sum.totalMarks ?? 0) +
             Number(manualUsage._sum.totalMarks ?? 0)
 
-          const remainingMarks =
-            Number(assessmentComponent.maxScore) - usedMarks
+          const remainingMarks = componentMaxScore - usedMarks
 
           if (totalMarks > remainingMarks) {
             throw new Error(
@@ -317,6 +381,7 @@ export async function createManualExam(formData: FormData) {
   }
 }
 
+
 export async function getManualExamForScoreEntry(manualExamId: number) {
   const session = await auth()
 
@@ -361,25 +426,6 @@ export async function getManualExamForScoreEntry(manualExamId: number) {
         classId: true,
         subjectId: true,
         assessmentComponentId: true,
-        assessmentComponent: {
-          select: {
-            templateComponent: {
-              select: { code: true },
-            },
-            exams: {
-              select: {
-                attempts: {
-                  select: {
-                    studentId: true,
-                    result: {
-                      select: { score: true },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
         class: { select: { name: true } },
         subject: { select: { name: true } },
       },
@@ -409,17 +455,6 @@ export async function getManualExamForScoreEntry(manualExamId: number) {
         }
       }
     }
-
-    const isObjective =
-      exam.assessmentComponent?.templateComponent?.code === "Obj"
-
-    const cbtScoredStudentIds = new Set(
-      exam.assessmentComponent?.exams.flatMap((cbtExam) =>
-        cbtExam.attempts
-          .filter((attempt) => attempt.result !== null)
-          .map((attempt) => attempt.studentId)
-      ) ?? []
-    )
 
     const students = await prisma.student.findMany({
       where: {
@@ -458,8 +493,7 @@ export async function getManualExamForScoreEntry(manualExamId: number) {
           student.manualExamScores.length > 0
             ? student.manualExamScores[0].score.toNumber()
             : null,
-        hasCbtScore:
-          isObjective && cbtScoredStudentIds.has(student.id),
+        hasCbtScore: false,
       })),
     }
   } catch (error) {
@@ -541,14 +575,6 @@ export async function saveManualExamScores(
             status: true,
             classId: true,
             subjectId: true,
-            assessmentComponentId: true,
-            assessmentComponent: {
-              select: {
-                templateComponent: {
-                  select: { code: true },
-                },
-              },
-            },
           },
         })
 
@@ -601,38 +627,6 @@ export async function saveManualExamScores(
           throw new Error(
             "Some students do not belong to this examination's class."
           )
-        }
-
-        const isObjective =
-          exam.assessmentComponent?.templateComponent?.code === "Obj"
-
-        if (isObjective && studentIds.length > 0) {
-          const cbtAttempts = await tx.examAttempt.findMany({
-            where: {
-              exam: {
-                assessmentComponentId: exam.assessmentComponentId,
-              },
-              studentId: { in: studentIds },
-              result: { isNot: null },
-            },
-            select: { studentId: true },
-          })
-
-          const cbtScoredStudentIds = new Set(
-            cbtAttempts.map((attempt) => attempt.studentId)
-          )
-
-          if (
-            scores.some(
-              (entry) =>
-                entry.score !== null &&
-                cbtScoredStudentIds.has(entry.studentId)
-            )
-          ) {
-            throw new Error(
-              "A learner who already has a CBT Objective result cannot receive a manual Objective score."
-            )
-          }
         }
 
         for (const entry of scores) {
@@ -761,14 +755,6 @@ export async function finalizeManualExam(manualExamId: number) {
             status: true,
             classId: true,
             subjectId: true,
-            assessmentComponentId: true,
-            assessmentComponent: {
-              select: {
-                templateComponent: {
-                  select: { code: true },
-                },
-              },
-            },
           },
         })
 
@@ -821,36 +807,13 @@ export async function finalizeManualExam(manualExamId: number) {
           savedScores.map((score) => score.studentId)
         )
 
-        const isObjective =
-          exam.assessmentComponent?.templateComponent?.code === "Obj"
-
-        let cbtScoredStudentIds = new Set<number>()
-
-        if (isObjective) {
-          const cbtAttempts = await tx.examAttempt.findMany({
-            where: {
-              exam: {
-                assessmentComponentId: exam.assessmentComponentId,
-              },
-              result: { isNot: null },
-            },
-            select: { studentId: true },
-          })
-
-          cbtScoredStudentIds = new Set(
-            cbtAttempts.map((attempt) => attempt.studentId)
-          )
-        }
-
         const missingScores = students.filter(
-          (student) =>
-            !scoredStudentIds.has(student.id) &&
-            !cbtScoredStudentIds.has(student.id)
+          (student) => !scoredStudentIds.has(student.id)
         )
 
         if (missingScores.length > 0) {
           throw new Error(
-            `${missingScores.length} student(s) still have no saved manual or CBT Objective score. Save the required manual scores before finalizing.`
+            `${missingScores.length} student(s) still have no saved manual score. Save the required scores before finalizing.`
           )
         }
 
@@ -883,8 +846,6 @@ export async function finalizeManualExam(manualExamId: number) {
               manualExamId,
               totalStudents: students.length,
               submittedScores: savedScores.length,
-              studentsUsingCbt:
-                cbtScoredStudentIds.size,
             },
           },
         })

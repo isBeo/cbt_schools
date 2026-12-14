@@ -1,9 +1,11 @@
+
 import { redirect } from "next/navigation"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { AppSidebar } from "@/components/App_sideBar"
 import DashBoardHeader from "@/components/DashBoardHeader"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
+import QueryProvider from "@/components/providers/query-provider"
 
 export default async function DashboardLayout({
   children,
@@ -30,14 +32,16 @@ export default async function DashboardLayout({
     : null
 
   return (
-    <SidebarProvider>
-      <AppSidebar role={role} schoolName={school?.name ?? undefined} />
+    <QueryProvider>
+      <SidebarProvider>
+        <AppSidebar role={role} schoolName={school?.name ?? undefined} />
 
-      <SidebarInset>
-        <DashBoardHeader />
+        <SidebarInset>
+          <DashBoardHeader />
 
-        <main className="p-6">{children}</main>
-      </SidebarInset>
-    </SidebarProvider>
+          <main className="p-6">{children}</main>
+        </SidebarInset>
+      </SidebarProvider>
+    </QueryProvider>
   )
 }

@@ -1,7 +1,12 @@
-import { auth } from "@/auth"
-import { prisma } from "@/lib/prisma"
-import type { Prisma } from "@/lib/generated/prisma/client"
-import { redirect } from "next/navigation"
+
+"use client"
+
+import { useState, type FormEvent } from "react"
+import {
+  keepPreviousData,
+  useQuery,
+} from "@tanstack/react-query"
+
 import {
   Table,
   TableBody,
@@ -11,21 +16,9 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
-type ResultWithRelations = Prisma.ResultGetPayload<{
-  include: {
-    attempt: {
-      include: {
-        student: { include: { class: true } }
-        exam: { include: { subject: true } }
-      }
-    }
-  }
-}>
-
-type ResultTableProps = {
-  selectedClassId?: string
-  selectedSubjectId?: string
-  selectedExamId?: string
+type FilterClass = {
+  id: number
+  name: string
 }
 
 type FilterSubject = {
@@ -39,267 +32,180 @@ type FilterExam = {
   subject: FilterSubject
 }
 
-export default async function ResultTable({
-  selectedClassId: requestedClassId,
-  selectedSubjectId: requestedSubjectId,
-  selectedExamId: requestedExamId,
+type CbtResult = {
+  id: number
+  score: number
+  percentage: number
+  grade: string
+  generatedAt: string
+  attempt: {
+    student: {
+      firstName: string
+      lastName: string
+      admissionNo: string
+      class: { name: string }
+    }
+    exam: {
+      title: string
+      totalMarks: number
+      subject: { name: string }
+    }
+  }
+}
+
+type CbtResultsResponse = {
+  classes: FilterClass[]
+  subjects: FilterSubject[]
+  exams: FilterExam[]
+  results: CbtResult[]
+  error?: string
+}
+
+type Filters = {
+  classId: string
+  subjectId: string
+  examId: string
+}
+
+type ResultTableProps = {
+  selectedClassId?: string
+  selectedSubjectId?: string
+  selectedExamId?: string
+}
+
+async function fetchCbtResults(
+  filters: Filters
+): Promise<CbtResultsResponse> {
+  const params = new URLSearchParams()
+
+  if (filters.classId) params.set("classId", filters.classId)
+  if (filters.subjectId) params.set("subjectId", filters.subjectId)
+  if (filters.examId) params.set("examId", filters.examId)
+
+  const response = await fetch(
+    `/api/dashboard/results/cbt?${params.toString()}`,
+    {
+      method: "GET",
+      cache: "no-store",
+    }
+  )
+
+  const data = await response.json()
+
+  if (!response.ok) {
+    throw new Error(data.error ?? "Unable to load examination results.")
+  }
+
+  return data
+}
+
+export default function ResultTable({
+  selectedClassId,
+  selectedSubjectId,
+  selectedExamId,
 }: ResultTableProps) {
-  const session = await auth()
+  const [filters, setFilters] = useState<Filters>({
+    classId: selectedClassId ?? "",
+    subjectId: selectedSubjectId ?? "",
+    examId: selectedExamId ?? "",
+  })
 
-  if (!session?.user?.role) {
-    redirect("/login")
+  const [draftFilters, setDraftFilters] = useState<Filters>({
+    classId: selectedClassId ?? "",
+    subjectId: selectedSubjectId ?? "",
+    examId: selectedExamId ?? "",
+  })
+
+  const {
+    data,
+    isPending,
+    isFetching,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: [
+      "dashboard",
+      "cbt-results",
+      filters.classId,
+      filters.subjectId,
+      filters.examId,
+    ],
+    queryFn: () => fetchCbtResults(filters),
+    placeholderData: keepPreviousData,
+  })
+
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setFilters({ ...draftFilters })
   }
 
-  const { role, schoolId, id } = session.user
-
-  let classes: { id: number; name: string }[] = []
-  let subjects: FilterSubject[] = []
-  let where: Prisma.ResultWhereInput = {}
-  let hasTeacherAssignments = true
-
-  let assignments: {
-    classId: number
-    subjectId: number
-    class: { id: number; name: string }
-    subject: FilterSubject
-  }[] = []
-
-  const examScopeConditions: Prisma.ExamWhereInput[] = []
-
-  if (role === "SUPER_ADMIN") {
-    classes = await prisma.class.findMany({
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    })
-  } else if (role === "SCHOOL_ADMIN") {
-    if (!schoolId) {
-      return <p>School account is not properly configured.</p>
+  function resetFilters() {
+    const emptyFilters = {
+      classId: "",
+      subjectId: "",
+      examId: "",
     }
 
-    classes = await prisma.class.findMany({
-      where: { schoolId },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    })
-
-    where = {
-      attempt: {
-        student: { schoolId },
-      },
-    }
-
-    examScopeConditions.push({
-      class: { schoolId },
-    })
-  } else if (role === "TEACHER") {
-    if (!schoolId) {
-      return <p>Teacher account is not properly configured.</p>
-    }
-
-    assignments = await prisma.teacherAssignment.findMany({
-      where: {
-        teacherId: Number(id),
-        class: { schoolId },
-      },
-      select: {
-        classId: true,
-        subjectId: true,
-        class: {
-          select: { id: true, name: true },
-        },
-        subject: {
-          select: { id: true, name: true },
-        },
-      },
-    })
-
-    classes = Array.from(
-      new Map(
-        assignments.map((assignment) => [assignment.classId, assignment.class])
-      ).values()
-    ).sort((a, b) => a.name.localeCompare(b.name))
-
-    subjects = Array.from(
-      new Map(
-        assignments.map((assignment) => [
-          assignment.subjectId,
-          assignment.subject,
-        ])
-      ).values()
-    ).sort((a, b) => a.name.localeCompare(b.name))
-
-    hasTeacherAssignments = assignments.length > 0
-
-    where = {
-      attempt: {
-        student: { schoolId },
-        exam: {
-          OR: assignments.map((assignment) => ({
-            classId: assignment.classId,
-            subjectId: assignment.subjectId,
-          })),
-        },
-      },
-    }
-
-    if (hasTeacherAssignments) {
-      examScopeConditions.push({
-        OR: assignments.map((assignment) => ({
-          classId: assignment.classId,
-          subjectId: assignment.subjectId,
-        })),
-      })
-    }
-  } else {
-    return <p>You are not authorised to view examination results.</p>
+    setDraftFilters(emptyFilters)
+    setFilters(emptyFilters)
   }
 
-  // Validate the selected class.
-  const parsedClassId = Number(requestedClassId)
-
-  const validClassId =
-    requestedClassId &&
-    Number.isInteger(parsedClassId) &&
-    classes.some((item) => item.id === parsedClassId)
-      ? parsedClassId
-      : undefined
-
-  // Get subjects available within the permitted scope.
-  if (role !== "TEACHER") {
-    const subjectConditions = [...examScopeConditions]
-
-    if (validClassId) {
-      subjectConditions.push({ classId: validClassId })
-    }
-
-    const availableExams = await prisma.exam.findMany({
-      where: subjectConditions.length > 0 ? { AND: subjectConditions } : {},
-      select: {
-        subject: {
-          select: { id: true, name: true },
-        },
-      },
-      distinct: ["subjectId"],
-    })
-
-    subjects = availableExams
-      .map((exam) => exam.subject)
-      .sort((a, b) => a.name.localeCompare(b.name))
-  } else if (validClassId) {
-    subjects = Array.from(
-      new Map(
-        assignments
-          .filter((assignment) => assignment.classId === validClassId)
-          .map((assignment) => [assignment.subjectId, assignment.subject])
-      ).values()
-    ).sort((a, b) => a.name.localeCompare(b.name))
+  if (isPending) {
+    return (
+      <div className="py-8 text-sm text-muted-foreground">
+        Loading CBT examination results...
+      </div>
+    )
   }
 
-  // Validate the selected subject.
-  const parsedSubjectId = Number(requestedSubjectId)
+  if (isError) {
+    return (
+      <div className="space-y-3 rounded-md border p-4">
+        <p className="text-sm text-destructive">
+          {error instanceof Error
+            ? error.message
+            : "Unable to load examination results."}
+        </p>
 
-  const validSubjectId =
-    requestedSubjectId &&
-    Number.isInteger(parsedSubjectId) &&
-    subjects.some((item) => item.id === parsedSubjectId)
-      ? parsedSubjectId
-      : undefined
-
-  // Get examinations available within the selected filters.
-  const examConditions = [...examScopeConditions]
-
-  if (validClassId) {
-    examConditions.push({ classId: validClassId })
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="h-9 rounded-md border px-3 text-sm font-medium"
+        >
+          Try again
+        </button>
+      </div>
+    )
   }
 
-  if (validSubjectId) {
-    examConditions.push({ subjectId: validSubjectId })
-  }
-
-  const availableExams: FilterExam[] = hasTeacherAssignments
-    ? await prisma.exam.findMany({
-        where: examConditions.length > 0 ? { AND: examConditions } : {},
-        select: {
-          id: true,
-          title: true,
-          subject: {
-            select: { id: true, name: true },
-          },
-        },
-        orderBy: { title: "asc" },
-      })
-    : []
-
-  // Validate the selected examination.
-  const parsedExamId = Number(requestedExamId)
-
-  const validExamId =
-    requestedExamId &&
-    Number.isInteger(parsedExamId) &&
-    availableExams.some((exam) => exam.id === parsedExamId)
-      ? parsedExamId
-      : undefined
-
-  // Apply all selected filters without removing access restrictions.
-  const additionalFilters: Prisma.ResultWhereInput[] = []
-
-  if (validClassId) {
-    additionalFilters.push({
-      attempt: {
-        exam: { classId: validClassId },
-      },
-    })
-  }
-
-  if (validSubjectId) {
-    additionalFilters.push({
-      attempt: {
-        exam: { subjectId: validSubjectId },
-      },
-    })
-  }
-
-  if (validExamId) {
-    additionalFilters.push({
-      attempt: {
-        exam: { id: validExamId },
-      },
-    })
-  }
-
-  if (additionalFilters.length > 0) {
-    where = {
-      AND: [where, ...additionalFilters],
-    }
-  }
-
-  const results: ResultWithRelations[] = hasTeacherAssignments
-    ? await prisma.result.findMany({
-        where,
-        include: {
-          attempt: {
-            include: {
-              student: { include: { class: true } },
-              exam: { include: { subject: true } },
-            },
-          },
-        },
-        orderBy: { generatedAt: "desc" },
-      })
-    : []
+  const classes = data?.classes ?? []
+  const subjects = data?.subjects ?? []
+  const exams = data?.exams ?? []
+  const results = data?.results ?? []
 
   return (
     <div className="space-y-4">
-      <form method="GET" className="flex flex-wrap items-end gap-3">
+      <form
+        onSubmit={applyFilters}
+        className="flex flex-wrap items-end gap-3"
+      >
         <div className="flex flex-col gap-1">
-          <label htmlFor="classId" className="text-sm font-medium">
+          <label htmlFor="cbt-classId" className="text-sm font-medium">
             Filter by class
           </label>
 
           <select
-            id="classId"
-            name="classId"
-            defaultValue={validClassId?.toString() ?? ""}
+            id="cbt-classId"
+            value={draftFilters.classId}
+            onChange={(event) =>
+              setDraftFilters((current) => ({
+                ...current,
+                classId: event.target.value,
+                subjectId: "",
+                examId: "",
+              }))
+            }
             className="h-10 min-w-48 rounded-md border border-input bg-background px-3 text-sm"
           >
             <option value="">All classes</option>
@@ -313,14 +219,20 @@ export default async function ResultTable({
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="subjectId" className="text-sm font-medium">
+          <label htmlFor="cbt-subjectId" className="text-sm font-medium">
             Filter by subject
           </label>
 
           <select
-            id="subjectId"
-            name="subjectId"
-            defaultValue={validSubjectId?.toString() ?? ""}
+            id="cbt-subjectId"
+            value={draftFilters.subjectId}
+            onChange={(event) =>
+              setDraftFilters((current) => ({
+                ...current,
+                subjectId: event.target.value,
+                examId: "",
+              }))
+            }
             className="h-10 min-w-48 rounded-md border border-input bg-background px-3 text-sm"
           >
             <option value="">All subjects</option>
@@ -334,19 +246,24 @@ export default async function ResultTable({
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="examId" className="text-sm font-medium">
+          <label htmlFor="cbt-examId" className="text-sm font-medium">
             Filter by examination
           </label>
 
           <select
-            id="examId"
-            name="examId"
-            defaultValue={validExamId?.toString() ?? ""}
+            id="cbt-examId"
+            value={draftFilters.examId}
+            onChange={(event) =>
+              setDraftFilters((current) => ({
+                ...current,
+                examId: event.target.value,
+              }))
+            }
             className="h-10 min-w-48 rounded-md border border-input bg-background px-3 text-sm"
           >
             <option value="">All examinations</option>
 
-            {availableExams.map((exam) => (
+            {exams.map((exam) => (
               <option key={exam.id} value={exam.id}>
                 {exam.title} — {exam.subject.name}
               </option>
@@ -360,7 +277,21 @@ export default async function ResultTable({
         >
           Apply filters
         </button>
+
+        <button
+          type="button"
+          onClick={resetFilters}
+          className="h-10 rounded-md border px-4 text-sm font-medium"
+        >
+          Clear filters
+        </button>
       </form>
+
+      {isFetching && (
+        <p className="text-xs text-muted-foreground">
+          Updating examination results...
+        </p>
+      )}
 
       {results.length === 0 ? (
         <p className="text-sm text-muted-foreground">
@@ -392,19 +323,26 @@ export default async function ResultTable({
                     <TableCell>
                       {student.firstName} {student.lastName}
                     </TableCell>
+
                     <TableCell>{student.admissionNo}</TableCell>
                     <TableCell>{student.class.name}</TableCell>
                     <TableCell>{exam.title}</TableCell>
                     <TableCell>{exam.subject.name}</TableCell>
+
                     <TableCell>
-                      {Number(result.score).toFixed(2)} / {exam.totalMarks}
+                      {result.score.toFixed(2)} / {exam.totalMarks}
                     </TableCell>
+
                     <TableCell>
-                      {Number(result.percentage).toFixed(1)}%
+                      {result.percentage.toFixed(1)}%
                     </TableCell>
+
                     <TableCell>{result.grade}</TableCell>
+
                     <TableCell>
-                      {result.generatedAt.toLocaleDateString("en-NG")}
+                      {new Date(result.generatedAt).toLocaleDateString(
+                        "en-NG"
+                      )}
                     </TableCell>
                   </TableRow>
                 )
