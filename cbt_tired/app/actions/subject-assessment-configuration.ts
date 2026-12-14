@@ -119,7 +119,7 @@ export async function updateSubjectObjectiveConfiguration(
         0
       )
 
-    if (Math.abs(activeWeight - 100) > 0.01) {
+    if (Math.abs(activeWeight - 100) > 0.000001) {
       return {
         success: false,
         message: "The active assessment component weights must total exactly 100%.",
@@ -316,7 +316,7 @@ export async function updateSubjectObjectiveConfiguration(
             .filter((setting) => setting.isActive)
             .reduce((total, setting) => total + setting.weightPercentage, 0)
 
-          if (Math.abs(activeWeight - 100) > 0.01) {
+          if (Math.abs(activeWeight - 100) > 0.000001) {
             throw new Error(
               "The active assessment component weights must total exactly 100%."
             )
