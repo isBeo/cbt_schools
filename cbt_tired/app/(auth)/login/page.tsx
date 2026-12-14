@@ -224,7 +224,7 @@ export default function LoginPage() {
 
               <Button
                 type="submit"
-                className="h-12 w-full bg-cyan-600 font-semibold text-white hover:bg-cyan-700 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400"
+                className="h-12 w-full font-semibold"
                 disabled={isLoading}
               >
                 {isLoading ? "Signing in..." : "Sign In to Ace-Schools"}
