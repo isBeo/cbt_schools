@@ -142,9 +142,7 @@ async function validateComponentConfiguration(
       )
     }
 
-    const objectiveUsesCbt =
-      mode === "CBT" ||
-      (mode === "CUSTOM" && usesCbtObjective)
+    const objectiveUsesCbt = mode === "CBT"
 
     if (objectiveUsesCbt) {
       throw new Error(
