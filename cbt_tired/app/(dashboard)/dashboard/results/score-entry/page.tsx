@@ -586,34 +586,48 @@ export default async function ScoreEntryPage({
               <p className="font-medium">No active learners found</p>
             </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {learners.map((learner) => {
-                const isSelected = selectedLearner?.id === learner.id
+            <details className="group rounded-xl border bg-card">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
+                <span>
+                  <span className="block font-semibold">Choose a learner</span>
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    {selectedLearner
+                      ? `${selectedLearner.firstName} ${selectedLearner.lastName}`
+                      : `${learners.length} learners available`}
+                  </span>
+                </span>
+                <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-primary">
+                  {selectedLearner ? "Change learner" : "View learners"}
+                </span>
+              </summary>
+              <div className="grid gap-2 border-t p-3 sm:grid-cols-2">
+                {learners.map((learner) => {
+                  const isSelected = selectedLearner?.id === learner.id
 
-                return (
-                  <Link
-                    key={learner.id}
-                    href={`${baseUrl}&learnerId=${learner.id}`}
-                    className={`flex min-h-20 items-center justify-between gap-3 rounded-xl border p-4 transition-colors hover:bg-muted/60 ${
-                      isSelected ? "border-primary bg-primary/5" : "bg-card"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">
-                        {learner.firstName} {learner.lastName}
-                      </p>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {learner.admissionNo ?? "No admission number"}
-                      </p>
-                    </div>
-
-                    <span className="shrink-0 text-sm font-medium text-primary">
-                      {isSelected ? "Selected" : "Select →"}
-                    </span>
-                  </Link>
-                )
-              })}
-            </div>
+                  return (
+                    <Link
+                      key={learner.id}
+                      href={`${baseUrl}&learnerId=${learner.id}`}
+                      className={`flex min-h-16 items-center justify-between gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/60 ${
+                        isSelected ? "border-primary bg-primary/5" : "bg-background"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {learner.firstName} {learner.lastName}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {learner.admissionNo ?? "No admission number"}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-xs font-medium text-primary">
+                        {isSelected ? "Selected" : "Select"}
+                      </span>
+                    </Link>
+                  )
+                })}
+              </div>
+            </details>
           )}
         </section>
       )}
@@ -693,25 +707,40 @@ export default async function ScoreEntryPage({
             currentSession &&
             currentTerm &&
             configurationComponents.some((component) => component.isActive) && (
-            <ObjectiveConfigurationControl
-              key={`${selectedClass.id}-${selectedSubject.id}-${objectiveExamMode}-${usesCbtObjective}-${hasTheory}-${componentConfigurationKey}`}
-              classId={selectedClass.id}
-              subjectId={selectedSubject.id}
-              sessionId={currentSession.id}
-              termId={currentTerm.id}
-              objectiveExamMode={objectiveExamMode}
-              usesCbtObjective={usesCbtObjective}
-              hasTheory={hasTheory}
-              components={configurationComponents.map((component) => ({
-                id: component.id,
-                name: component.name,
-                maxScore: Number(component.maxScore),
-                weightPercentage: Number(component.weightPercentage),
-                sortOrder: component.sortOrder,
-                isActive: component.isActive,
-                code: component.templateComponent?.code ?? "",
-              }))}
-            />
+            <details className="group rounded-xl border bg-card">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 font-semibold [&::-webkit-details-marker]:hidden">
+                <span>
+                  Assessment Configuration
+                  <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                    {objectiveExamMode} Objective mode · {hasTheory ? "Theory included" : "No Theory"}
+                  </span>
+                </span>
+                <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium transition-colors group-open:bg-primary/10 group-open:text-primary">
+                  { "Edit configuration" }
+                </span>
+              </summary>
+              <div className="border-t p-3 sm:p-4">
+                <ObjectiveConfigurationControl
+                  key={`${selectedClass.id}-${selectedSubject.id}-${objectiveExamMode}-${usesCbtObjective}-${hasTheory}-${componentConfigurationKey}`}
+                  classId={selectedClass.id}
+                  subjectId={selectedSubject.id}
+                  sessionId={currentSession.id}
+                  termId={currentTerm.id}
+                  objectiveExamMode={objectiveExamMode}
+                  usesCbtObjective={usesCbtObjective}
+                  hasTheory={hasTheory}
+                  components={configurationComponents.map((component) => ({
+                    id: component.id,
+                    name: component.name,
+                    maxScore: Number(component.maxScore),
+                    weightPercentage: Number(component.weightPercentage),
+                    sortOrder: component.sortOrder,
+                    isActive: component.isActive,
+                    code: component.templateComponent?.code ?? "",
+                  }))}
+                />
+              </div>
+            </details>
           )}
 
           {selectedSubject &&
