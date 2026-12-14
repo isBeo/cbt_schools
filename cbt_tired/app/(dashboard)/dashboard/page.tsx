@@ -7,16 +7,6 @@ import {
   type ExamActivityPoint,
 } from "./components/ExamActivityChart"
 
-import {
-  School,
-  Users,
-  GraduationCap,
-  BookOpen,
-  ClipboardList,
-  BarChart3,
-  UserCheck,
-  BookCheck,
-} from "lucide-react"
 
 export default async function Dashboard() {
   const session = await auth()
@@ -123,12 +113,12 @@ export default async function Dashboard() {
       ])
 
     stats = [
-      { title: "Schools", value: schools, icon: School },
-      { title: "Students", value: students, icon: Users },
-      { title: "Classes", value: classes, icon: GraduationCap },
-      { title: "Subjects", value: subjects, icon: BookOpen },
-      { title: "Exams", value: exams, icon: ClipboardList },
-      { title: "Exam Attempts", value: attempts, icon: BarChart3 },
+      { title: "Schools", value: schools, icon: "School" },
+      { title: "Students", value: students, icon: "Users" },
+      { title: "Classes", value: classes, icon: "GraduationCap" },
+      { title: "Subjects", value: subjects, icon: "BookOpen" },
+      { title: "Exams", value: exams, icon: "ClipboardList" },
+      { title: "Exam Attempts", value: attempts, icon: "BarChart3" },
     ]
   }
 
@@ -155,12 +145,12 @@ export default async function Dashboard() {
         ])
 
       stats = [
-        { title: "Students", value: students, icon: Users },
-        { title: "Teachers", value: teachers, icon: UserCheck },
-        { title: "Classes", value: classes, icon: GraduationCap },
-        { title: "Subjects", value: subjects, icon: BookOpen },
-        { title: "Exams", value: exams, icon: ClipboardList },
-        { title: "Exam Attempts", value: attempts, icon: BarChart3 },
+        { title: "Students", value: students, icon: "Users" },
+        { title: "Teachers", value: teachers, icon: "UserCheck" },
+        { title: "Classes", value: classes, icon: "GraduationCap" },
+        { title: "Subjects", value: subjects, icon: "BookOpen" },
+        { title: "Exams", value: exams, icon: "ClipboardList" },
+        { title: "Exam Attempts", value: attempts, icon: "BarChart3" },
       ]
     }
   }
