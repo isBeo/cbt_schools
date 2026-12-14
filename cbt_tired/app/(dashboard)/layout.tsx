@@ -39,7 +39,7 @@ export default async function DashboardLayout({
         <SidebarInset>
           <DashBoardHeader />
 
-          <main className="p-6">{children}</main>
+          <main className="min-w-0 flex-1 bg-background px-3 py-5 sm:px-5 lg:px-7 lg:py-7"><div className="mx-auto w-full max-w-[1600px]">{children}</div></main>
         </SidebarInset>
       </SidebarProvider>
     </QueryProvider>
