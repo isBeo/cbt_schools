@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
-import { StatCard } from "./components/StatCard"
+import { DashboardStatsCarousel } from "./components/DashboardStatsCarousel"
 import {
   ExamActivityChart,
   type ExamActivityPoint,
@@ -327,16 +327,7 @@ export default async function Dashboard() {
 
       {/* Statistics */}
       {stats.length > 0 ? (
-        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-          {stats.map((stat) => (
-            <StatCard
-              key={stat.title}
-              title={stat.title}
-              value={stat.value}
-              icon={stat.icon}
-            />
-          ))}
-        </div>
+        <DashboardStatsCarousel stats={stats} />
       ) : (
         <p className="text-muted-foreground">
           No dashboard information is available yet. Please contact your school
