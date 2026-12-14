@@ -368,7 +368,7 @@ export default function ObjectiveConfigurationControl({
               customComponents
                 .filter((component) => component.isActive)
                 .reduce((sum, component) => sum + component.weightPercentage, 0) - 100
-            ) > 0.01 && (
+            ) > 0.000001 && (
               <span className="ml-2 text-destructive">Must total 100%.</span>
             )}
           </div>
