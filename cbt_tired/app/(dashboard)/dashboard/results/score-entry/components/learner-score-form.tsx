@@ -6,6 +6,7 @@ import {
   AlertCircle,
   Check,
   CheckCircle2,
+  ChevronDown,
   Circle,
   ClipboardCheck,
   Loader2,
@@ -70,6 +71,12 @@ export default function LearnerScoreForm({
   const [isSaving, setIsSaving] = useState(false)
   const [message, setMessage] = useState("")
   const [error, setError] = useState(false)
+  const [openComponentId, setOpenComponentId] = useState<number | null>(
+    () =>
+      components.find(
+        (component) => component.source === "MANUAL" && component.score === null
+      )?.id ?? null
+  )
 
   const totalMaximum = components.reduce(
     (total, component) => total + component.maxScore,
@@ -283,7 +290,7 @@ export default function LearnerScoreForm({
           return (
             <div
               key={component.id}
-              className={`group rounded-xl border p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:p-4 ${
+              className={`overflow-hidden rounded-xl border transition-all duration-200 ${
                 hasInvalidValue
                   ? "border-destructive/60 bg-destructive/[0.03]"
                   : complete
@@ -292,55 +299,91 @@ export default function LearnerScoreForm({
               }`}
               style={{ animationDelay: `${index * 45}ms` }}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-semibold">{component.name}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Max {component.maxScore} marks
-                    <span className="mx-1.5">·</span>
-                    {component.weightPercentage}% weight
-                  </p>
-                </div>
-                <span
-                  className={`flex size-7 shrink-0 items-center justify-center rounded-full ${
-                    hasInvalidValue
-                      ? "bg-destructive/10 text-destructive"
-                      : complete
-                        ? "bg-green-600/10 text-green-700 dark:text-green-400"
-                        : "bg-muted text-muted-foreground"
-                  }`}
-                  aria-label={complete ? "Complete" : "Not complete"}
-                >
-                  {hasInvalidValue ? (
-                    <AlertCircle className="size-4" />
-                  ) : complete ? (
-                    <Check className="size-4" />
-                  ) : (
-                    <Circle className="size-3" />
-                  )}
+              <button
+                type="button"
+                aria-expanded={openComponentId === component.id}
+                aria-controls={`score-panel-${component.id}`}
+                onClick={() =>
+                  setOpenComponentId((current) =>
+                    current === component.id ? null : component.id
+                  )
+                }
+                className="flex w-full items-center justify-between gap-3 p-3 text-left transition-colors hover:bg-muted/40 sm:p-4"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <span
+                    className={`flex size-8 shrink-0 items-center justify-center rounded-full ${
+                      hasInvalidValue
+                        ? "bg-destructive/10 text-destructive"
+                        : complete
+                          ? "bg-green-600/10 text-green-700 dark:text-green-400"
+                          : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {hasInvalidValue ? (
+                      <AlertCircle className="size-4" />
+                    ) : complete ? (
+                      <Check className="size-4" />
+                    ) : (
+                      <Circle className="size-3" />
+                    )}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">
+                      {component.name}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      Max {component.maxScore} marks · {component.weightPercentage}% weight
+                      {complete && (
+                        <span className="font-medium text-green-700 dark:text-green-400">
+                          {" "}· {isCbt ? "CBT score" : "Score entered"}
+                        </span>
+                      )}
+                      {isPending && (
+                        <span className="font-medium text-amber-700 dark:text-amber-400">
+                          {" "}· Awaiting CBT
+                        </span>
+                      )}
+                    </span>
+                  </span>
                 </span>
-              </div>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="text-sm font-semibold tabular-nums">
+                    {isCbt || isLocked
+                      ? component.score ?? "—"
+                      : rawValue || "—"}
+                  </span>
+                  <ChevronDown
+                    className={`size-4 text-muted-foreground transition-transform duration-200 ${
+                      openComponentId === component.id ? "rotate-180" : ""
+                    }`}
+                  />
+                </span>
+              </button>
 
-              {isCbt && (
-                <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-green-700 dark:text-green-400">
-                  <CheckCircle2 className="size-3.5" />
-                  Retrieved automatically from CBT
-                </p>
-              )}
-              {isPending && (
-                <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
-                  <AlertCircle className="size-3.5" />
-                  Awaiting submitted CBT result; manual entry is disabled.
-                </p>
-              )}
-              {isLocked && (
-                <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <LockKeyhole className="size-3.5" />
-                  Manual entry is locked
-                </p>
-              )}
-
-              <div className="mt-3">
+              <div
+                id={`score-panel-${component.id}`}
+                hidden={openComponentId !== component.id}
+                className="border-t px-3 pb-4 pt-3 sm:px-4"
+              >
+                {isCbt && (
+                  <p className="mb-3 flex items-center gap-1.5 text-xs font-medium text-green-700 dark:text-green-400">
+                    <CheckCircle2 className="size-3.5" />
+                    Retrieved automatically from CBT
+                  </p>
+                )}
+                {isPending && (
+                  <p className="mb-3 flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                    <AlertCircle className="size-3.5" />
+                    Awaiting submitted CBT result; manual entry is disabled.
+                  </p>
+                )}
+                {isLocked && (
+                  <p className="mb-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <LockKeyhole className="size-3.5" />
+                    Manual entry is locked
+                  </p>
+                )}
                 <label
                   htmlFor={`score-${component.id}`}
                   className="mb-1.5 block text-xs font-medium text-muted-foreground"
@@ -369,6 +412,28 @@ export default function LearnerScoreForm({
                     setMessage("")
                     setError(false)
                   }}
+                  onBlur={() => {
+                    if (
+                      isManual &&
+                      rawValue !== "" &&
+                      isValidScore(Number(rawValue), component.maxScore)
+                    ) {
+                      setOpenComponentId((current) =>
+                        current === component.id ? null : current
+                      )
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault()
+                      if (
+                        rawValue !== "" &&
+                        isValidScore(Number(rawValue), component.maxScore)
+                      ) {
+                        setOpenComponentId(null)
+                      }
+                    }
+                  }}
                   placeholder={
                     isCbt
                       ? "CBT score"
@@ -387,6 +452,11 @@ export default function LearnerScoreForm({
                 {hasInvalidValue && (
                   <p className="mt-1.5 text-xs text-destructive">
                     Enter a value from 0 to {component.maxScore}.
+                  </p>
+                )}
+                {isManual && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Press Enter or move to the next field to close this panel.
                   </p>
                 )}
               </div>
