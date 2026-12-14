@@ -1,13 +1,36 @@
 "use client"
 
 import { useRef } from "react"
-import { ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react"
+import {
+  BarChart3,
+  BookCheck,
+  BookOpen,
+  ClipboardList,
+  GraduationCap,
+  School,
+  UserCheck,
+  Users,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react"
+import type { LucideIcon } from "lucide-react"
 import { StatCard } from "./StatCard"
+
+const statIcons: Record<string, LucideIcon> = {
+  School,
+  Users,
+  GraduationCap,
+  BookOpen,
+  ClipboardList,
+  BarChart3,
+  UserCheck,
+  BookCheck,
+}
 
 type StatItem = {
   title: string
   value: number
-  icon: LucideIcon
+  icon: string
   description?: string
 }
 
@@ -23,11 +46,11 @@ export function DashboardStatsCarousel({ stats }: Props) {
     if (!track) return
 
     const firstCard = track.querySelector<HTMLElement>("[data-stat-card]")
-    const cardWidth = firstCard?.getBoundingClientRect().width ?? track.clientWidth * 0.8
-    const gap = 20
+    const cardWidth =
+      firstCard?.getBoundingClientRect().width ?? track.clientWidth * 0.8
 
     track.scrollBy({
-      left: direction * (cardWidth + gap),
+      left: direction * (cardWidth + 20),
       behavior: "smooth",
     })
   }
@@ -66,7 +89,7 @@ export function DashboardStatsCarousel({ stats }: Props) {
             <StatCard
               title={stat.title}
               value={stat.value}
-              icon={stat.icon}
+              icon={statIcons[stat.icon] ?? BarChart3}
               description={stat.description}
             />
           </div>
