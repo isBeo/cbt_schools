@@ -714,6 +714,110 @@ export async function calculateTermResults(
           return matching[0]
         }
 
+        // Validate every learner's required scores before result calculation.
+        // This gives administrators one completion report instead of stopping
+        // at the first missing component. No result records are written here.
+        const scoreCompletionIssues: string[] = []
+
+        for (const subjectId of subjectIds) {
+          const subjectComponents =
+            componentsBySubject.get(subjectId) ?? []
+
+          const subjectName =
+            classSubjects.find(
+              (item) => item.subjectId === subjectId
+            )?.subject.name ?? `Subject ${subjectId}`
+
+          const mode = objectiveModeBySubject.get(subjectId)!
+          const usesCbtObjective =
+            configurationBySubject.get(subjectId)?.usesCbtObjective ?? false
+
+          for (const student of students) {
+            const learnerName =
+              `${student.firstName} ${student.lastName}`
+
+            for (const component of subjectComponents) {
+              const code = component.templateComponent?.code
+              const isCbtObjective =
+                code === "Obj" &&
+                (mode === "CBT" ||
+                  (mode === "CUSTOM" && usesCbtObjective))
+
+              if (isCbtObjective) {
+                for (const exam of component.exams) {
+                  const attempt = exam.attempts.find(
+                    (item) => item.studentId === student.id
+                  )
+
+                  if (
+                    !attempt ||
+                    !attempt.submittedAt ||
+                    (attempt.status !== "SUBMITTED" &&
+                      attempt.status !== "GRADED") ||
+                    !attempt.result
+                  ) {
+                    scoreCompletionIssues.push(
+                      `${learnerName} — ${subjectName} — CBT Objective: no valid submitted result for "${exam.title}".`
+                    )
+                    continue
+                  }
+
+                  const examScore = Number(attempt.result.score)
+                  const examMaximum = Number(exam.totalMarks)
+
+                  if (
+                    !Number.isFinite(examScore) ||
+                    !Number.isFinite(examMaximum) ||
+                    examMaximum <= 0 ||
+                    examScore < 0 ||
+                    examScore > examMaximum
+                  ) {
+                    scoreCompletionIssues.push(
+                      `${learnerName} — ${subjectName} — CBT Objective: invalid score for "${exam.title}" (expected 0 to ${examMaximum}).`
+                    )
+                  }
+                }
+
+                continue
+              }
+
+              const savedScore = scoreByStudentAndComponent.get(
+                `${student.id}:${component.id}`
+              )
+              const maximum = Number(component.maxScore)
+
+              if (savedScore === undefined) {
+                scoreCompletionIssues.push(
+                  `${learnerName} — ${subjectName} — ${component.name}: score not entered (maximum ${maximum}).`
+                )
+              } else if (
+                !Number.isFinite(savedScore) ||
+                savedScore < 0 ||
+                savedScore > maximum
+              ) {
+                scoreCompletionIssues.push(
+                  `${learnerName} — ${subjectName} — ${component.name}: invalid score ${savedScore} (allowed 0 to ${maximum}).`
+                )
+              }
+            }
+          }
+        }
+
+        if (scoreCompletionIssues.length > 0) {
+          const displayedIssues = scoreCompletionIssues.slice(0, 30)
+          const remainingCount =
+            scoreCompletionIssues.length - displayedIssues.length
+
+          throw new Error(
+            `Results were not calculated. ${scoreCompletionIssues.length} required score issue(s) need attention:\\n\\n` +
+            displayedIssues.map((issue, index) => `${index + 1}. ${issue}`).join("\\n") +
+            (remainingCount > 0
+              ? `\\n\\n…and ${remainingCount} more issue(s).`
+              : "") +
+            "\\n\\nComplete the listed scores in Learner Score Entry, then calculate again."
+          )
+        }
+
         const existingResults = await tx.termResult.findMany({
           where: {
             schoolId,
