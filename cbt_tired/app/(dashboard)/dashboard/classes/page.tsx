@@ -2,6 +2,7 @@ import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { CreateClass } from "./components/create_class"
 import { ClassTable } from "./components/class_table"
+import { ClassSubjectManager } from "./components/class_subject_manager"
 
 export default async function ClassesPage() {
   const session = await auth()
@@ -21,12 +22,24 @@ export default async function ClassesPage() {
     )
   }
 
-  const classes = await prisma.class.findMany({
-    where: {
-      schoolId: session.user.schoolId,
-    },
-    orderBy: [{ level: "asc" }, { name: "asc" }],
-  })
+  const schoolId = session.user.schoolId
+
+  const [classes, subjects, assignments] = await Promise.all([
+    prisma.class.findMany({
+      where: { schoolId },
+      orderBy: [{ level: "asc" }, { name: "asc" }],
+      select: { id: true, name: true, level: true, createdAt: true },
+    }),
+    prisma.subject.findMany({
+      where: { schoolId },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, code: true },
+    }),
+    prisma.classSubject.findMany({
+      where: { schoolId },
+      select: { classId: true, subjectId: true },
+    }),
+  ])
 
   return (
     <div className="space-y-6">
@@ -40,12 +53,17 @@ export default async function ClassesPage() {
 
       <CreateClass />
 
+      <ClassSubjectManager
+        classes={classes.map(({ id, name, level }) => ({ id, name, level }))}
+        subjects={subjects}
+        assignments={assignments}
+      />
+
       <section className="space-y-3">
         <div>
           <h2 className="text-lg font-semibold">School Classes</h2>
           <p className="text-sm text-muted-foreground">
-            {classes.length} {classes.length === 1 ? "class" : "classes"}{" "}
-            registered
+            {classes.length} {classes.length === 1 ? "class" : "classes"} registered
           </p>
         </div>
 

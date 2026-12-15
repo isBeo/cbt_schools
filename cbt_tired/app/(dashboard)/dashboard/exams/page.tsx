@@ -2,6 +2,7 @@
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
+import Link from "next/link"
 import CreateExam from "./components/create_exam"
 import ExamTable from "./components/exam_table"
 
@@ -188,6 +189,14 @@ export default async function ExamsPage() {
         <p className="text-muted-foreground">
           Create exams, import questions and manage exam status.
         </p>
+        {role === "SCHOOL_ADMIN" && (
+          <Link
+            href="/dashboard/exams/attempts"
+            className="mt-3 inline-flex rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted"
+          >
+            Review CBT examination history
+          </Link>
+        )}
       </div>
 
       <CreateExam

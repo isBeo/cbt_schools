@@ -72,11 +72,11 @@ export default function LoginPage() {
             href="/"
             className="text-3xl font-extrabold tracking-tight text-white"
           >
-            Ace<span className="text-cyan-400">-Schools</span>
+            Ace<span className="text-primary">-Schools</span>
           </Link>
 
           <div className="max-w-lg space-y-6">
-            <p className="font-semibold tracking-[0.2em] text-cyan-400 uppercase">
+            <p className="font-semibold tracking-[0.2em] text-primary uppercase">
               Welcome to Ace-Schools
             </p>
 
@@ -85,7 +85,7 @@ export default function LoginPage() {
               <br />
               Empower learning.
               <br />
-              <span className="text-cyan-400">Shape the future.</span>
+              <span className="text-primary">Shape the future.</span>
             </h1>
 
             <p className="max-w-md text-lg leading-8 text-slate-200">
@@ -109,13 +109,13 @@ export default function LoginPage() {
               href="/"
               className="text-3xl font-extrabold tracking-tight text-foreground"
             >
-              Ace<span className="text-cyan-500">-Schools</span>
+              Ace<span className="text-primary">-Schools</span>
             </Link>
           </div>
 
           <div className="rounded-2xl border border-border bg-card p-7 shadow-xl shadow-black/5 sm:p-9">
             <div className="mb-8 space-y-3">
-              <p className="text-sm font-semibold tracking-wider text-cyan-600 uppercase dark:text-cyan-400">
+              <p className="text-sm font-semibold tracking-wider text-primary uppercase dark:text-primary">
                 Account Access
               </p>
 
@@ -224,7 +224,7 @@ export default function LoginPage() {
 
               <Button
                 type="submit"
-                className="h-12 w-full bg-cyan-600 font-semibold text-white hover:bg-cyan-700 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400"
+                className="h-12 w-full font-semibold"
                 disabled={isLoading}
               >
                 {isLoading ? "Signing in..." : "Sign In to Ace-Schools"}
@@ -234,7 +234,7 @@ export default function LoginPage() {
             <div className="mt-7 border-t border-border pt-6 text-center">
               <Link
                 href="/"
-                className="text-sm font-medium text-muted-foreground transition hover:text-cyan-600 dark:hover:text-cyan-400"
+                className="text-sm font-medium text-muted-foreground transition hover:text-primary dark:hover:text-primary"
               >
                 ← Back to homepage
               </Link>

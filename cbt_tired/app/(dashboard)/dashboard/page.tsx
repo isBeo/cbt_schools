@@ -1,22 +1,12 @@
 import { redirect } from "next/navigation"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
-import { StatCard } from "./components/StatCard"
+import { DashboardStatsCarousel } from "./components/DashboardStatsCarousel"
 import {
   ExamActivityChart,
   type ExamActivityPoint,
 } from "./components/ExamActivityChart"
 
-import {
-  School,
-  Users,
-  GraduationCap,
-  BookOpen,
-  ClipboardList,
-  BarChart3,
-  UserCheck,
-  BookCheck,
-} from "lucide-react"
 
 export default async function Dashboard() {
   const session = await auth()
@@ -103,7 +93,7 @@ export default async function Dashboard() {
   let stats: {
     title: string
     value: number
-    icon: typeof School
+    icon: string
     description?: string
   }[] = []
 
@@ -123,12 +113,12 @@ export default async function Dashboard() {
       ])
 
     stats = [
-      { title: "Schools", value: schools, icon: School },
-      { title: "Students", value: students, icon: Users },
-      { title: "Classes", value: classes, icon: GraduationCap },
-      { title: "Subjects", value: subjects, icon: BookOpen },
-      { title: "Exams", value: exams, icon: ClipboardList },
-      { title: "Exam Attempts", value: attempts, icon: BarChart3 },
+      { title: "Schools", value: schools, icon: "School" },
+      { title: "Students", value: students, icon: "Users" },
+      { title: "Classes", value: classes, icon: "GraduationCap" },
+      { title: "Subjects", value: subjects, icon: "BookOpen" },
+      { title: "Exams", value: exams, icon: "ClipboardList" },
+      { title: "Exam Attempts", value: attempts, icon: "BarChart3" },
     ]
   }
 
@@ -155,12 +145,12 @@ export default async function Dashboard() {
         ])
 
       stats = [
-        { title: "Students", value: students, icon: Users },
-        { title: "Teachers", value: teachers, icon: UserCheck },
-        { title: "Classes", value: classes, icon: GraduationCap },
-        { title: "Subjects", value: subjects, icon: BookOpen },
-        { title: "Exams", value: exams, icon: ClipboardList },
-        { title: "Exam Attempts", value: attempts, icon: BarChart3 },
+        { title: "Students", value: students, icon: "Users" },
+        { title: "Teachers", value: teachers, icon: "UserCheck" },
+        { title: "Classes", value: classes, icon: "GraduationCap" },
+        { title: "Subjects", value: subjects, icon: "BookOpen" },
+        { title: "Exams", value: exams, icon: "ClipboardList" },
+        { title: "Exam Attempts", value: attempts, icon: "BarChart3" },
       ]
     }
   }
@@ -206,22 +196,22 @@ export default async function Dashboard() {
       {
         title: "Assigned Classes",
         value: classes,
-        icon: GraduationCap,
+        icon: "GraduationCap",
       },
       {
         title: "Assigned Subjects",
         value: subjects,
-        icon: BookOpen,
+        icon: "BookOpen",
       },
       {
         title: "Assigned Lessons/Exams",
         value: exams,
-        icon: ClipboardList,
+        icon: "ClipboardList",
       },
       {
         title: "Teaching Assignments",
         value: assignments.length,
-        icon: UserCheck,
+        icon: "UserCheck",
       },
     ]
   }
@@ -256,17 +246,17 @@ export default async function Dashboard() {
         {
           title: "Available Exams",
           value: availableExams,
-          icon: ClipboardList,
+          icon: "ClipboardList",
         },
         {
           title: "My Attempts",
           value: attempts,
-          icon: BookCheck,
+          icon: "BookCheck",
         },
         {
           title: "Results",
           value: results,
-          icon: BarChart3,
+          icon: "BarChart3",
         },
       ]
     }
@@ -299,17 +289,17 @@ export default async function Dashboard() {
       {
         title: "Linked Children",
         value: childIds.length,
-        icon: Users,
+        icon: "Users",
       },
       {
         title: "Exam Attempts",
         value: attempts,
-        icon: ClipboardList,
+        icon: "ClipboardList",
       },
       {
         title: "Results",
         value: results,
-        icon: BarChart3,
+        icon: "BarChart3",
       },
     ]
   }
@@ -327,16 +317,7 @@ export default async function Dashboard() {
 
       {/* Statistics */}
       {stats.length > 0 ? (
-        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-          {stats.map((stat) => (
-            <StatCard
-              key={stat.title}
-              title={stat.title}
-              value={stat.value}
-              icon={stat.icon}
-            />
-          ))}
-        </div>
+        <DashboardStatsCarousel stats={stats} />
       ) : (
         <p className="text-muted-foreground">
           No dashboard information is available yet. Please contact your school

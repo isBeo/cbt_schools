@@ -235,7 +235,8 @@ export async function applyAssessmentTemplate() {
   }
 
   try {
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(
+      async (tx) => {
       const [currentSession, currentTerm, template] = await Promise.all([
         tx.academicSession.findFirst({
           where: { schoolId: admin.schoolId, isCurrent: true },
@@ -303,17 +304,17 @@ export async function applyAssessmentTemplate() {
       }
 
       // Only include assignments where both records belong to this school.
-      const assignments = await tx.teacherAssignment.findMany({
-        where: {
-          class: { schoolId: admin.schoolId },
-          subject: { schoolId: admin.schoolId },
-        },
-        select: {
-          classId: true,
-          subjectId: true,
-        },
-        distinct: ["classId", "subjectId"],
-      })
+     const assignments = await tx.classSubject.findMany({
+  where: {
+    schoolId: admin.schoolId,
+    class: { schoolId: admin.schoolId },
+    subject: { schoolId: admin.schoolId },
+  },
+  select: {
+    classId: true,
+    subjectId: true,
+  },
+})
 
       if (assignments.length === 0) {
         return {
@@ -377,7 +378,12 @@ export async function applyAssessmentTemplate() {
         skippedPairs,
         message: `Template applied to ${eligiblePairs.length} class-subject pair(s). ${skippedPairs} existing pair(s) skipped.`,
       }
-    })
+      },
+      {
+        maxWait: 30_000,
+        timeout: 120_000,
+      }
+    )
 
     revalidatePath(route)
     return result
