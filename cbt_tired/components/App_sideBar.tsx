@@ -208,7 +208,7 @@ export function AppSidebar({ role, schoolName }: AppSidebarProps) {
                 {schoolName || "Ace-Schools"}
               </h2>
               <p className="text-xs text-muted-foreground">
-                {role.replaceAll("_", " ")}
+                {role.replace(/_/g, " ")}
               </p>
             </div>
           </div>
