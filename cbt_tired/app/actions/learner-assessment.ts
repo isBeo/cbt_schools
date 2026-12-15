@@ -1013,3 +1013,234 @@ export async function setManualObjectiveApproval(
     }
   }
 }
+
+
+type SaveSubjectAssessmentScoresInput = {
+  classId: number
+  subjectId: number
+  scores: {
+    studentId: number
+    assessmentComponentId: number
+    score: number | null
+  }[]
+}
+
+/**
+ * Saves a subject-wide score grid in one all-or-nothing transaction.
+ * Every submitted cell is checked against the same rules as learner-first entry.
+ */
+export async function saveSubjectAssessmentScores(
+  input: SaveSubjectAssessmentScoresInput
+) {
+  const session = await auth()
+  const account = await getAccount(session)
+
+  if (!account) {
+    return { success: false, message: "Please sign in again to continue." }
+  }
+
+  if (account.role !== "SCHOOL_ADMIN" && account.role !== "TEACHER") {
+    return { success: false, message: "You are not authorized to enter assessment scores." }
+  }
+
+  if (
+    !input ||
+    !Number.isInteger(input.classId) ||
+    input.classId <= 0 ||
+    !Number.isInteger(input.subjectId) ||
+    input.subjectId <= 0 ||
+    !Array.isArray(input.scores) ||
+    input.scores.length === 0 ||
+    input.scores.length > 500
+  ) {
+    return { success: false, message: "Invalid subject score submission." }
+  }
+
+  const keys = input.scores.map(
+    (item) => `${item?.studentId}:${item?.assessmentComponentId}`
+  )
+
+  if (
+    new Set(keys).size !== keys.length ||
+    input.scores.some((item) =>
+      !item ||
+      !Number.isInteger(item.studentId) ||
+      item.studentId <= 0 ||
+      !Number.isInteger(item.assessmentComponentId) ||
+      item.assessmentComponentId <= 0 ||
+      (
+        item.score !== null &&
+        (
+          typeof item.score !== "number" ||
+          !Number.isFinite(item.score) ||
+          item.score < 0
+        )
+      )
+    )
+  ) {
+    return { success: false, message: "One or more submitted score cells are invalid." }
+  }
+
+  try {
+    await prisma.$transaction(
+      async (tx: Prisma.TransactionClient) => {
+        const [schoolClass, subject] = await Promise.all([
+          tx.class.findFirst({
+            where: { id: input.classId, schoolId: account.schoolId },
+            select: { id: true, name: true },
+          }),
+          tx.subject.findFirst({
+            where: { id: input.subjectId, schoolId: account.schoolId },
+            select: { id: true, name: true },
+          }),
+        ])
+
+        if (!schoolClass || !subject) {
+          throw new Error("The selected class or subject does not belong to your school.")
+        }
+
+        await validateTeacherAssignment(tx, {
+          role: account.role,
+          userId: account.userId,
+          schoolId: account.schoolId,
+          classId: input.classId,
+          subjectId: input.subjectId,
+          componentName: subject.name,
+        })
+
+        const learners = await tx.student.findMany({
+          where: {
+            schoolId: account.schoolId,
+            classId: input.classId,
+            isArchived: false,
+            id: { in: [...new Set(input.scores.map((item) => item.studentId))] },
+          },
+          select: { id: true, firstName: true, lastName: true },
+        })
+        const learnerMap = new Map(learners.map((learner) => [learner.id, learner]))
+
+        if (learnerMap.size !== new Set(input.scores.map((item) => item.studentId)).size) {
+          throw new Error("A learner is inactive or does not belong to the selected class.")
+        }
+
+        const componentIds = [...new Set(input.scores.map((item) => item.assessmentComponentId))]
+        const components = await tx.assessmentComponent.findMany({
+          where: {
+            id: { in: componentIds },
+            schoolId: account.schoolId,
+            classId: input.classId,
+            subjectId: input.subjectId,
+            isActive: true,
+            class: { schoolId: account.schoolId },
+            subject: { schoolId: account.schoolId },
+          },
+          select: {
+            id: true,
+            name: true,
+            maxScore: true,
+            weightPercentage: true,
+            classId: true,
+            subjectId: true,
+            sessionId: true,
+            termId: true,
+            templateComponent: { select: { code: true } },
+          },
+        })
+        const componentMap = new Map(components.map((component) => [component.id, component]))
+
+        if (componentMap.size !== componentIds.length) {
+          throw new Error("A component is inactive or is not configured for this class and subject.")
+        }
+
+        const first = components[0]
+        if (!first) throw new Error("No active assessment components were selected.")
+
+        for (const component of components) {
+          if (
+            component.sessionId !== first.sessionId ||
+            component.termId !== first.termId
+          ) {
+            throw new Error("All score cells must belong to the same academic period.")
+          }
+        }
+
+        await validateCurrentAcademicPeriod(tx, {
+          schoolId: account.schoolId,
+          sessionId: first.sessionId,
+          termId: first.termId,
+        })
+
+        // Validate every submitted cell before writing any score.
+        for (const item of input.scores) {
+          const component = componentMap.get(item.assessmentComponentId)
+          const learner = learnerMap.get(item.studentId)
+          if (!component || !learner) {
+            throw new Error("A submitted score cell is outside the selected subject.")
+          }
+
+          if (item.score !== null && item.score > Number(component.maxScore)) {
+            throw new Error(`${learner.firstName} ${learner.lastName} — ${component.name}: maximum score is ${Number(component.maxScore)}.`)
+          }
+
+          await validateComponentConfiguration(tx, {
+            schoolId: account.schoolId,
+            studentId: item.studentId,
+            component,
+          })
+        }
+
+        for (const item of input.scores) {
+          const component = componentMap.get(item.assessmentComponentId)!
+          const learner = learnerMap.get(item.studentId)!
+
+          await saveScoreRecord(tx, {
+            schoolId: account.schoolId,
+            userId: account.userId,
+            studentId: item.studentId,
+            component,
+            score: item.score,
+          })
+
+          await createScoreAuditLog(tx, {
+            schoolId: account.schoolId,
+            userId: account.userId,
+            actorName: account.actorName,
+            role: account.role,
+            studentId: item.studentId,
+            learnerName: `${learner.firstName} ${learner.lastName}`,
+            component,
+            score: item.score,
+            batchSave: true,
+          })
+        }
+
+        await tx.termResult.deleteMany({
+          where: {
+            schoolId: account.schoolId,
+            classId: input.classId,
+            sessionId: first.sessionId,
+            termId: first.termId,
+            status: "DRAFT",
+          },
+        })
+      },
+      {
+        maxWait: 15000,
+        timeout: 30000,
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      }
+    )
+
+    revalidateScoreEntryPaths()
+    return {
+      success: true,
+      message: `${input.scores.length} subject score cell(s) saved successfully.`,
+    }
+  } catch (error) {
+    console.error("Save subject assessment scores error:", error)
+    return {
+      success: false,
+      message: error instanceof Error ? error.message : "Unable to save subject scores.",
+    }
+  }
+}
