@@ -189,9 +189,9 @@ export default async function SubjectScoreEntryPage({ searchParams }: Props) {
         for (const result of results) {
           const examId = result.attempt.exam.id
           if (!examIds.has(examId)) continue
-          const studentId = result.attempt.studentId
+          const studentId = result.attempt.student.id
           const perLearner = resultByLearner.get(studentId) ?? new Map<number, number>()
-          perLearner.set(examId, result.score)
+          if (!perLearner.has(examId)) perLearner.set(examId, result.score)
           resultByLearner.set(studentId, perLearner)
         }
 
@@ -315,6 +315,8 @@ export default async function SubjectScoreEntryPage({ searchParams }: Props) {
 
       {selectedClass && selectedSubject && grid && grid.components.length > 0 && grid.learners.length > 0 && (
         <SubjectScoreGrid
+          classId={selectedClass.id}
+          subjectId={selectedSubject.id}
           className={selectedClass.name}
           subjectName={selectedSubject.name}
           components={grid.components}
