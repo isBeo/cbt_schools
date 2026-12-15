@@ -99,7 +99,8 @@ export default async function ExamAttemptsPage() {
           {attempts.map((attempt) => {
             const related = attempt.exam.assessmentComponentId
               ? relatedExams.filter((exam) =>
-                  exam.assessmentComponentId === attempt.exam.assessmentComponentId
+                  exam.assessmentComponentId === attempt.exam.assessmentComponentId &&
+                  exam.id !== attempt.exam.id
                 )
               : []
             const canAbandon =
