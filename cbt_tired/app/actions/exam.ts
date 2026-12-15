@@ -174,12 +174,8 @@ export async function startExam(examId: number) {
       classId: student.classId,
       status: "ACTIVE",
       AND: [
-        {
-          OR: [{ startTime: null }, { startTime: { lte: now } }],
-        },
-        {
-          OR: [{ endTime: null }, { endTime: { gte: now } }],
-        },
+        { OR: [{ startTime: null }, { startTime: { lte: now } }] },
+        { OR: [{ endTime: null }, { endTime: { gte: now } }] },
       ],
     },
   })
@@ -192,27 +188,28 @@ export async function startExam(examId: number) {
     throw new Error("This exam has an invalid duration.")
   }
 
-  const existingAttempt = await prisma.examAttempt.findUnique({
-    where: {
-      studentId_examId: {
-        studentId: student.id,
-        examId: exam.id,
-      },
-    },
+  const latestAttempt = await prisma.examAttempt.findFirst({
+    where: { studentId: student.id, examId: exam.id },
+    orderBy: { attemptNumber: "desc" },
   })
 
-  if (existingAttempt && existingAttempt.status !== "IN_PROGRESS") {
-    throw new Error("You have already attempted this exam.")
+  if (
+    latestAttempt &&
+    latestAttempt.status !== "IN_PROGRESS" &&
+    latestAttempt.status !== "ABANDONED"
+  ) {
+    throw new Error("You have already submitted this exam.")
   }
 
-  let attempt = existingAttempt
+  let attempt = latestAttempt
 
-  if (!attempt) {
+  if (!attempt || attempt.status === "ABANDONED") {
     try {
       attempt = await prisma.examAttempt.create({
         data: {
           studentId: student.id,
           examId: exam.id,
+          attemptNumber: (latestAttempt?.attemptNumber ?? 0) + 1,
           startedAt: now,
           status: "IN_PROGRESS",
         },
@@ -225,18 +222,16 @@ export async function startExam(examId: number) {
 
       if (errorCode !== "P2002") throw error
 
-      attempt = await prisma.examAttempt.findUnique({
-        where: {
-          studentId_examId: {
-            studentId: student.id,
-            examId: exam.id,
-          },
-        },
+      const concurrentAttempt = await prisma.examAttempt.findFirst({
+        where: { studentId: student.id, examId: exam.id },
+        orderBy: { attemptNumber: "desc" },
       })
 
-      if (!attempt || attempt.status !== "IN_PROGRESS") {
-        throw new Error("You have already attempted this exam.")
+      if (!concurrentAttempt || concurrentAttempt.status !== "IN_PROGRESS") {
+        throw new Error("Another exam attempt was created. Please reload and try again.")
       }
+
+      attempt = concurrentAttempt
     }
   }
 
@@ -254,6 +249,87 @@ export async function startExam(examId: number) {
     startedAt: attempt.startedAt.toISOString(),
     expiresAt: expiresAt.toISOString(),
   }
+}
+
+// SCHOOL ADMIN: ABANDON AN EMPTY IN-PROGRESS ATTEMPT TO AUTHORIZE A RETAKE
+export async function abandonExamAttempt(attemptId: number) {
+  const session = await auth()
+
+  if (
+    !session?.user ||
+    session.user.role !== "SCHOOL_ADMIN" ||
+    !session.user.schoolId
+  ) {
+    throw new Error("Only a school administrator can abandon an exam attempt.")
+  }
+
+  if (!Number.isInteger(attemptId) || attemptId <= 0) {
+    throw new Error("Invalid exam attempt.")
+  }
+
+  const schoolId = Number(session.user.schoolId)
+  const userId = Number(session.user.id)
+
+  const attempt = await prisma.examAttempt.findFirst({
+    where: {
+      id: attemptId,
+      exam: { class: { schoolId } },
+    },
+    include: {
+      exam: { select: { id: true, title: true, classId: true } },
+      student: { select: { id: true, firstName: true, lastName: true } },
+      answers: { select: { id: true }, take: 1 },
+      result: { select: { id: true } },
+    },
+  })
+
+  if (!attempt) {
+    throw new Error("Exam attempt not found in your school.")
+  }
+
+  if (attempt.status !== "IN_PROGRESS") {
+    throw new Error("Only an in-progress attempt can be abandoned.")
+  }
+
+  if (attempt.answers.length > 0 || attempt.result) {
+    throw new Error("This attempt contains saved work or a result and cannot be abandoned using this action.")
+  }
+
+  const updated = await prisma.examAttempt.updateMany({
+    where: {
+      id: attempt.id,
+      status: "IN_PROGRESS",
+    },
+    data: { status: "ABANDONED" },
+  })
+
+  if (updated.count !== 1) {
+    throw new Error("The attempt changed while being processed. Refresh and try again.")
+  }
+
+  await prisma.auditLog.create({
+    data: {
+      userId,
+      schoolId,
+      actorName: session.user.name || "School Administrator",
+      actorRole: "SCHOOL_ADMIN",
+      action: "UPDATE",
+      entity: "EXAM_ATTEMPT",
+      entityId: String(attempt.id),
+      description: `Abandoned empty CBT attempt #${attempt.id} for ${attempt.student.firstName} ${attempt.student.lastName} in "${attempt.exam.title}". A retake is now permitted.`,
+      metadata: {
+        attemptId: attempt.id,
+        studentId: attempt.student.id,
+        examId: attempt.exam.id,
+        previousStatus: "IN_PROGRESS",
+        newStatus: "ABANDONED",
+      },
+    },
+  })
+
+  revalidatePath("/student/exams")
+  revalidatePath("/dashboard/exams")
+  return { success: true }
 }
 
 // CHECK WHETHER THE STUDENT HAS ANY UNATTEMPTED EXAMS
@@ -291,6 +367,7 @@ export async function hasAvailableExams() {
       attempts: {
         none: {
           studentId: student.id,
+          status: { in: ["SUBMITTED", "GRADED"] },
         },
       },
     },
@@ -347,16 +424,13 @@ export async function submitExam(data: SubmitExamInput) {
   const studentId = studentRecord.id
 
   async function getExistingResult() {
-    const attempt = await prisma.examAttempt.findUnique({
+    const attempt = await prisma.examAttempt.findFirst({
       where: {
-        studentId_examId: {
-          studentId,
-          examId: data.examId,
-        },
+        id: data.attemptId,
+        studentId,
+        examId: data.examId,
       },
-      include: {
-        result: true,
-      },
+      include: { result: true },
     })
 
     if (
@@ -413,12 +487,11 @@ export async function submitExam(data: SubmitExamInput) {
           throw new Error("This exam has no questions.")
         }
 
-        const attempt = await tx.examAttempt.findUnique({
+        const attempt = await tx.examAttempt.findFirst({
           where: {
-            studentId_examId: {
-              studentId: student.id,
-              examId: exam.id,
-            },
+            id: data.attemptId,
+            studentId: student.id,
+            examId: exam.id,
           },
         })
 
