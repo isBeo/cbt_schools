@@ -285,7 +285,7 @@ export async function abandonExamAttempt(attemptId: number) {
       exam: { class: { schoolId } },
     },
     include: {
-      exam: { select: { id: true, title: true, classId: true } },
+      exam: { select: { id: true, title: true, classId: true, status: true } },
       student: { select: { id: true, firstName: true, lastName: true } },
       answers: { select: { id: true }, take: 1 },
       result: { select: { id: true } },
