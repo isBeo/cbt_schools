@@ -564,6 +564,19 @@ export async function saveLearnerAssessmentScore(
           score,
         })
 
+        // Any score change makes the class-period draft results stale.
+        // Remove only DRAFT results so the class must be recalculated;
+        // finalized results are never touched.
+        await tx.termResult.deleteMany({
+          where: {
+            schoolId: account.schoolId,
+            classId: component.classId,
+            sessionId: component.sessionId,
+            termId: component.termId,
+            status: "DRAFT",
+          },
+        })
+
         await createScoreAuditLog(tx, {
           schoolId: account.schoolId,
           userId: account.userId,
@@ -833,6 +846,20 @@ export async function saveLearnerAssessmentScores(
             component: item.component,
             score: item.score,
             batchSave: true,
+          })
+        }
+
+        // Batch edits invalidate every draft in the affected class-period.
+        // This prevents stale class averages and rankings from being finalized.
+        if (batchScope) {
+          await tx.termResult.deleteMany({
+            where: {
+              schoolId: account.schoolId,
+              classId: batchScope.classId,
+              sessionId: batchScope.sessionId,
+              termId: batchScope.termId,
+              status: "DRAFT",
+            },
           })
         }
       },
