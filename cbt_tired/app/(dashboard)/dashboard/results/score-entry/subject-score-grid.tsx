@@ -20,11 +20,15 @@ type LearnerRow = {
 }
 
 export default function SubjectScoreGrid({
+  classId,
+  subjectId,
   className,
   subjectName,
   components,
   learners,
 }: {
+  classId: number
+  subjectId: number
   className: string
   subjectName: string
   components: Component[]
@@ -78,8 +82,8 @@ export default function SubjectScoreGrid({
     setIsError(false)
     try {
       const result = await saveSubjectAssessmentScores({
-        classId: Number(new URLSearchParams(window.location.search).get("classId")),
-        subjectId: Number(new URLSearchParams(window.location.search).get("subjectId")),
+        classId,
+        subjectId,
         scores: changed,
       })
       setMessage(result.message)
