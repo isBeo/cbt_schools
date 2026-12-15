@@ -57,6 +57,7 @@ export default async function StudentExamsPage({ params }: Props) {
       attempts: {
         none: {
           studentId: student.id,
+          status: { in: ["SUBMITTED", "GRADED"] },
         },
       },
     },
