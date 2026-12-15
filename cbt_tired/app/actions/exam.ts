@@ -188,17 +188,26 @@ export async function startExam(examId: number) {
     throw new Error("This exam has an invalid duration.")
   }
 
+  const completedAttempt = await prisma.examAttempt.findFirst({
+    where: {
+      studentId: student.id,
+      examId: exam.id,
+      status: { in: ["SUBMITTED", "GRADED"] },
+    },
+    select: { id: true },
+  })
+
+  if (completedAttempt) {
+    throw new Error("You have already submitted this exam.")
+  }
+
   const latestAttempt = await prisma.examAttempt.findFirst({
     where: { studentId: student.id, examId: exam.id },
     orderBy: { attemptNumber: "desc" },
   })
 
-  if (
-    latestAttempt &&
-    latestAttempt.status !== "IN_PROGRESS" &&
-    latestAttempt.status !== "ABANDONED"
-  ) {
-    throw new Error("You have already submitted this exam.")
+  if (latestAttempt && latestAttempt.status !== "IN_PROGRESS" && latestAttempt.status !== "ABANDONED") {
+    throw new Error("This exam attempt cannot be resumed.")
   }
 
   let attempt = latestAttempt
@@ -289,6 +298,10 @@ export async function abandonExamAttempt(attemptId: number) {
 
   if (attempt.status !== "IN_PROGRESS") {
     throw new Error("Only an in-progress attempt can be abandoned.")
+  }
+
+  if (attempt.exam.status !== "CLOSED") {
+    throw new Error("Close the examination before abandoning an attempt.")
   }
 
   if (attempt.answers.length > 0 || attempt.result) {
