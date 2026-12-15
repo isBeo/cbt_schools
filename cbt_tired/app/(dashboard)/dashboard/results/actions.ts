@@ -718,6 +718,10 @@ export async function calculateTermResults(
         // Validate every learner's required scores before result calculation.
         // This gives administrators one completion report instead of stopping
         // at the first missing component. No result records are written here.
+        const selectedCbtObjectiveByStudentComponent = new Map<
+          string,
+          { examTitle: string; examMaximum: number; examScore: number }
+        >()
         const scoreCompletionIssues: string[] = []
 
         for (const subjectId of subjectIds) {
@@ -745,8 +749,8 @@ export async function calculateTermResults(
                   (mode === "CUSTOM" && usesCbtObjective))
 
               if (isCbtObjective) {
-                for (const exam of component.exams) {
-                  const attempt = exam.attempts
+                const candidates = component.exams.flatMap((exam) =>
+                  exam.attempts
                     .filter(
                       (item) =>
                         item.studentId === student.id &&
@@ -754,35 +758,62 @@ export async function calculateTermResults(
                         (item.status === "SUBMITTED" || item.status === "GRADED") &&
                         item.result !== null
                     )
-                    .sort((a, b) => b.attemptNumber - a.attemptNumber)[0]
+                    .map((attempt) => ({ exam, attempt }))
+                )
 
-                  if (
-                    !attempt ||
-                    !attempt.submittedAt ||
-                    (attempt.status !== "SUBMITTED" &&
-                      attempt.status !== "GRADED") ||
-                    !attempt.result
-                  ) {
-                    scoreCompletionIssues.push(
-                      `${learnerName} — ${subjectName} — CBT Objective: no valid submitted result for "${exam.title}".`
-                    )
-                    continue
-                  }
+                const selected = candidates.sort((a, b) => {
+                  const submittedDifference =
+                    b.attempt.submittedAt!.getTime() -
+                    a.attempt.submittedAt!.getTime()
 
-                  const examScore = Number(attempt.result.score)
-                  const examMaximum = Number(exam.totalMarks)
+                  return (
+                    submittedDifference ||
+                    b.attempt.attemptNumber - a.attempt.attemptNumber ||
+                    b.exam.id - a.exam.id
+                  )
+                })[0]
 
-                  if (
-                    !Number.isFinite(examScore) ||
-                    !Number.isFinite(examMaximum) ||
-                    examMaximum <= 0 ||
-                    examScore < 0 ||
-                    examScore > examMaximum
-                  ) {
-                    scoreCompletionIssues.push(
-                      `${learnerName} — ${subjectName} — CBT Objective: invalid score for "${exam.title}" (expected 0 to ${examMaximum}).`
-                    )
-                  }
+                if (!selected) {
+                  scoreCompletionIssues.push(
+                    learnerName + " — " + subjectName +
+                    " — CBT Objective: no valid submitted result exists across the linked examinations."
+                  )
+                  continue
+                }
+
+                const examScore = Number(selected.attempt.result!.score)
+                const examMaximum = Number(selected.exam.totalMarks)
+                const componentMaximum = Number(component.maxScore)
+
+                if (
+                  !Number.isFinite(examScore) ||
+                  !Number.isFinite(examMaximum) ||
+                  examMaximum <= 0 ||
+                  examScore < 0 ||
+                  examScore > examMaximum
+                ) {
+                  scoreCompletionIssues.push(
+                    learnerName + " — " + subjectName +
+                    ' — CBT Objective: invalid score for "' + selected.exam.title +
+                    '" (expected 0 to ' + examMaximum + ")."
+                  )
+                } else if (examMaximum !== componentMaximum) {
+                  scoreCompletionIssues.push(
+                    learnerName + " — " + subjectName +
+                    ' — CBT Objective: selected exam "' + selected.exam.title +
+                    '" is worth ' + examMaximum +
+                    " marks but the configured component is " +
+                    componentMaximum + " marks."
+                  )
+                } else {
+                  selectedCbtObjectiveByStudentComponent.set(
+                    student.id + ":" + component.id,
+                    {
+                      examTitle: selected.exam.title,
+                      examMaximum,
+                      examScore,
+                    }
+                  )
                 }
 
                 continue
@@ -945,59 +976,23 @@ export async function calculateTermResults(
               // Normalize the combined raw CBT score to the configured
               // Objective maximum (20 or 60 marks).
               if (code === "Obj" && (mode === "CBT" || (mode === "CUSTOM" && configurationBySubject.get(subjectId)?.usesCbtObjective))) {
-                let rawEarnedMarks = 0
-                let rawMaximumMarks = 0
+                const selectedCbtResult =
+                  selectedCbtObjectiveByStudentComponent.get(
+                    student.id + ":" + component.id
+                  )
 
-                for (const exam of component.exams) {
-                  const attempt = exam.attempts
-                    .filter(
-                      (item) =>
-                        item.studentId === student.id &&
-                        item.submittedAt !== null &&
-                        (item.status === "SUBMITTED" || item.status === "GRADED") &&
-                        item.result !== null
-                    )
-                    .sort((a, b) => b.attemptNumber - a.attemptNumber)[0]
-
-                  if (
-                    !attempt ||
-                    !attempt.submittedAt ||
-                    (attempt.status !== "SUBMITTED" &&
-                      attempt.status !== "GRADED") ||
-                    !attempt.result
-                  ) {
-                    throw new Error(
-                      `${student.firstName} ${student.lastName} has no valid submitted CBT Objective result for "${exam.title}" in ${subjectName}.`
-                    )
-                  }
-
-                  const examScore = Number(attempt.result.score)
-                  const examMaximum = Number(exam.totalMarks)
-
-                  if (
-                    !Number.isFinite(examScore) ||
-                    !Number.isFinite(examMaximum) ||
-                    examMaximum <= 0 ||
-                    examScore < 0 ||
-                    examScore > examMaximum
-                  ) {
-                    throw new Error(
-                      `${student.firstName} ${student.lastName} has an invalid CBT score for "${exam.title}".`
-                    )
-                  }
-
-                  rawEarnedMarks += examScore
-                  rawMaximumMarks += examMaximum
-                }
-
-                if (rawMaximumMarks <= 0) {
+                if (!selectedCbtResult) {
                   throw new Error(
-                    `${subjectName}: no valid CBT Objective examination maximum was found.`
+                    student.firstName + " " + student.lastName +
+                    " has no valid submitted CBT Objective result for " +
+                    subjectName + "."
                   )
                 }
 
                 earnedMarks = round2(
-                  (rawEarnedMarks / rawMaximumMarks) * maxScore
+                  (selectedCbtResult.examScore /
+                    selectedCbtResult.examMaximum) *
+                    maxScore
                 )
               } else {
                 // MANUAL Objective, Theory and the four fixed components
