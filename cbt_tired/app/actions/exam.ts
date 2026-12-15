@@ -488,6 +488,7 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
           term: true,
           session: true,
           assessmentComponentId: true,
+          replacedByExamId: true,
           assessmentComponent: {
             select: {
               id: true,
@@ -496,7 +497,11 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
               subjectId: true,
               sessionId: true,
               termId: true,
+              maxScore: true,
+              weightPercentage: true,
               isActive: true,
+              session: { select: { name: true } },
+              term: { select: { name: true } },
               templateComponent: { select: { code: true } },
             },
           },
@@ -529,6 +534,10 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
         throw new Error("A replacement has already been confirmed for this examination.")
       }
 
+      if (replacement.replacedByExamId !== null) {
+        throw new Error("This examination is already marked as an old exam and cannot be used as a replacement.")
+      }
+
       if (
         oldExam.classId !== replacement.classId ||
         oldExam.subjectId !== replacement.subjectId ||
@@ -548,7 +557,10 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
         component.schoolId !== schoolId ||
         component.classId !== replacement.classId ||
         component.subjectId !== replacement.subjectId ||
-        component.templateComponent?.code !== "Obj"
+        component.session.name !== replacement.session ||
+        component.term.name !== replacement.term ||
+        component.templateComponent?.code !== "Obj" ||
+        Number(component.maxScore) !== replacement.totalMarks
       ) {
         throw new Error(
           "The replacement must be linked to an active Objective assessment component in your school."
@@ -565,7 +577,7 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
             termId: component.termId,
           },
         },
-        select: { objectiveExamMode: true, usesCbtObjective: true },
+        select: { objectiveExamMode: true, usesCbtObjective: true, hasTheory: true },
       })
 
       if (
@@ -578,6 +590,16 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
       ) {
         throw new Error(
           "The replacement's Objective configuration must allow CBT."
+        )
+      }
+
+      if (
+        configuration.objectiveExamMode === "CBT" &&
+        (Number(component.maxScore) !== (configuration.hasTheory ? 20 : 60) ||
+          Number(component.weightPercentage) !== (configuration.hasTheory ? 20 : 60))
+      ) {
+        throw new Error(
+          "The replacement Objective component allocation does not match the configured Theory setting."
         )
       }
 
