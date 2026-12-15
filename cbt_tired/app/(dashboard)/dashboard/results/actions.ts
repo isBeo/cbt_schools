@@ -783,8 +783,6 @@ export async function calculateTermResults(
 
                 const examScore = Number(selected.attempt.result!.score)
                 const examMaximum = Number(selected.exam.totalMarks)
-                const componentMaximum = Number(component.maxScore)
-
                 if (
                   !Number.isFinite(examScore) ||
                   !Number.isFinite(examMaximum) ||
@@ -796,14 +794,6 @@ export async function calculateTermResults(
                     learnerName + " — " + subjectName +
                     ' — CBT Objective: invalid score for "' + selected.exam.title +
                     '" (expected 0 to ' + examMaximum + ")."
-                  )
-                } else if (examMaximum !== componentMaximum) {
-                  scoreCompletionIssues.push(
-                    learnerName + " — " + subjectName +
-                    ' — CBT Objective: selected exam "' + selected.exam.title +
-                    '" is worth ' + examMaximum +
-                    " marks but the configured component is " +
-                    componentMaximum + " marks."
                   )
                 } else {
                   selectedCbtObjectiveByStudentComponent.set(
