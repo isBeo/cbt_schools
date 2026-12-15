@@ -88,6 +88,32 @@ function SidebarProvider({
     [setOpenProp, open]
   )
 
+  // Keep the latest setter without restarting the responsive listener
+  // whenever the user manually toggles the sidebar.
+  const setOpenRef = React.useRef(setOpen)
+
+  React.useEffect(() => {
+    setOpenRef.current = setOpen
+  }, [setOpen])
+
+  // On constrained desktop widths, collapse to the icon rail so content
+  // receives the available width. Users can still reopen it manually.
+  React.useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 1279px)")
+
+    const collapseWhenSpaceIsLimited = () => {
+      if (mediaQuery.matches) {
+        setOpenRef.current(false)
+      }
+    }
+
+    collapseWhenSpaceIsLimited()
+    mediaQuery.addEventListener("change", collapseWhenSpaceIsLimited)
+
+    return () => {
+      mediaQuery.removeEventListener("change", collapseWhenSpaceIsLimited)
+    }
+  }, [])
   // Helper to toggle the sidebar.
   const toggleSidebar = React.useCallback(() => {
     return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open)
