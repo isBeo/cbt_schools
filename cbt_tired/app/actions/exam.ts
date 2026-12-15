@@ -188,6 +188,53 @@ export async function startExam(examId: number) {
     throw new Error("This exam has an invalid duration.")
   }
 
+  if (exam.assessmentComponentId) {
+    const component = await prisma.assessmentComponent.findFirst({
+      where: {
+        id: exam.assessmentComponentId,
+        schoolId: student.schoolId,
+        classId: student.classId,
+        subjectId: exam.subjectId,
+        isActive: true,
+      },
+      include: {
+        templateComponent: { select: { code: true } },
+      },
+    })
+
+    if (!component) {
+      throw new Error("This examination is no longer linked to an active assessment component.")
+    }
+
+    if (component.templateComponent?.code === "Obj") {
+      const configuration = await prisma.subjectAssessmentConfiguration.findUnique({
+        where: {
+          schoolId_classId_subjectId_sessionId_termId: {
+            schoolId: student.schoolId,
+            classId: student.classId,
+            subjectId: exam.subjectId,
+            sessionId: component.sessionId,
+            termId: component.termId,
+          },
+        },
+        select: { objectiveExamMode: true, usesCbtObjective: true },
+      })
+
+      const cbtAllowed =
+        configuration?.objectiveExamMode === "CBT" ||
+        (configuration?.objectiveExamMode === "CUSTOM" &&
+          configuration.usesCbtObjective)
+
+      if (!cbtAllowed) {
+        throw new Error("This Objective examination is not enabled for CBT in the current assessment configuration.")
+      }
+
+      if (exam.totalMarks !== Number(component.maxScore)) {
+        throw new Error("This CBT examination's total marks no longer match its Objective component. Contact the school administrator.")
+      }
+    }
+  }
+
   const completedAttempt = await prisma.examAttempt.findFirst({
     where: {
       studentId: student.id,
@@ -997,14 +1044,21 @@ export async function createExam(formData: FormData) {
         select: {
           objectiveExamMode: true,
           usesCbtObjective: true,
+          hasTheory: true,
         },
       })
 
-    const mode = configuration?.objectiveExamMode ?? "MANUAL"
+    if (!configuration) {
+      throw new Error(
+        "Configure the Objective examination mode for this class, subject, session and term before creating a CBT examination."
+      )
+    }
+
+    const mode = configuration.objectiveExamMode
 
     const cbtObjectiveAllowed =
       mode === "CBT" ||
-      (mode === "CUSTOM" && configuration?.usesCbtObjective === true)
+      (mode === "CUSTOM" && configuration.usesCbtObjective)
 
     if (!cbtObjectiveAllowed) {
       throw new Error(
@@ -1014,14 +1068,19 @@ export async function createExam(formData: FormData) {
       )
     }
 
-    // Standard CBT Objective retains the agreed 20 marks and 20%.
-    if (
-      mode === "CBT" &&
-      (componentMaxScore !== 20 || componentWeight !== 20)
-    ) {
-      throw new Error(
-        "The standard CBT Objective component must be configured as 20 marks and 20%."
-      )
+    // Standard CBT Objective uses 20/20 when Theory exists and 60/60 otherwise.
+    if (mode === "CBT") {
+      const expectedAllocation = configuration.hasTheory ? 20 : 60
+
+      if (
+        componentMaxScore !== expectedAllocation ||
+        componentWeight !== expectedAllocation
+      ) {
+        throw new Error(
+          "The CBT Objective allocation does not match the configured Theory setting. Expected " +
+            expectedAllocation + " marks and " + expectedAllocation + "%."
+        )
+      }
     }
 
     // The CBT Objective examination must cover the entire configured component.
