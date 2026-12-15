@@ -213,6 +213,10 @@ model Exam {
   assessmentComponentId Int?
   assessmentComponent   AssessmentComponent? @relation(fields: [assessmentComponentId], references: [id], onDelete: SetNull)
 
+  replacedByExamId Int?  @unique
+  replacedBy       Exam? @relation("ExamReplacement", fields: [replacedByExamId], references: [id], onDelete: SetNull)
+  replaces         Exam? @relation("ExamReplacement")
+
   endTime    DateTime?
   totalMarks Int
   status     ExamStatus    @default(DRAFT)
