@@ -420,7 +420,7 @@ export async function abandonExamAttempt(attemptId: number, reason: string) {
           description:
             "Abandoned empty CBT attempt #" + attempt.id + " for " +
             attempt.student.firstName + " " + attempt.student.lastName +
-            ' in "' + attempt.exam.title + '". Reason: " + normalizedReason,
+            ' in "' + attempt.exam.title + '". Reason: ' + normalizedReason,
           metadata: {
             attemptId: attempt.id,
             studentId: attempt.student.id,
