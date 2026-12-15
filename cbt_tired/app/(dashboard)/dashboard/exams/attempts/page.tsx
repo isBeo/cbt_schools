@@ -7,28 +7,20 @@ import { AbandonAttemptButton } from "../components/abandon-attempt-button"
 export default async function ExamAttemptsPage() {
   const session = await auth()
 
-  if (
-    !session?.user ||
-    session.user.role !== "SCHOOL_ADMIN" ||
-    !session.user.schoolId
-  ) {
+  if (!session?.user || session.user.role !== "SCHOOL_ADMIN" || !session.user.schoolId) {
     redirect("/dashboard")
   }
 
+  const schoolId = Number(session.user.schoolId)
   const attempts = await prisma.examAttempt.findMany({
-    where: {
-      status: "IN_PROGRESS",
-      exam: {
-        class: { schoolId: session.user.schoolId },
-        status: "CLOSED",
-      },
-      answers: { none: {} },
-      result: { is: null },
-    },
+    where: { exam: { class: { schoolId } } },
     select: {
       id: true,
       attemptNumber: true,
+      status: true,
       startedAt: true,
+      submittedAt: true,
+      studentId: true,
       student: {
         select: {
           firstName: true,
@@ -39,51 +31,166 @@ export default async function ExamAttemptsPage() {
       },
       exam: {
         select: {
+          id: true,
           title: true,
           status: true,
+          totalMarks: true,
+          assessmentComponentId: true,
           subject: { select: { name: true } },
         },
       },
+      _count: { select: { answers: true } },
+      result: { select: { score: true, percentage: true, grade: true } },
     },
-    orderBy: { startedAt: "asc" },
+    orderBy: { startedAt: "desc" },
+    take: 250,
   })
 
+  const componentIds = [...new Set(
+    attempts.map((item) => item.exam.assessmentComponentId)
+      .filter((id): id is number => id !== null)
+  )]
+  const studentIds = [...new Set(attempts.map((item) => item.studentId))]
+
+  const relatedExams = componentIds.length && studentIds.length
+    ? await prisma.exam.findMany({
+        where: {
+          assessmentComponentId: { in: componentIds },
+          class: { schoolId },
+        },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          totalMarks: true,
+          assessmentComponentId: true,
+          attempts: {
+            where: { studentId: { in: studentIds } },
+            select: {
+              studentId: true,
+              status: true,
+              attemptNumber: true,
+              result: { select: { score: true, percentage: true, grade: true } },
+            },
+          },
+        },
+        orderBy: { id: "asc" },
+      })
+    : []
+
   return (
-    <main className="space-y-6 p-6">
+    <main className="space-y-6 p-4 sm:p-6">
       <div className="space-y-2">
-        <Link
-          href="/dashboard/exams"
-          className="text-sm text-muted-foreground hover:underline"
-        >
+        <Link href="/dashboard/exams" className="text-sm text-muted-foreground hover:underline">
           Back to Exams
         </Link>
-        <h1 className="text-2xl font-bold">In-progress CBT attempts</h1>
+        <h1 className="text-2xl font-bold">CBT examination history</h1>
         <p className="text-sm text-muted-foreground">
-          Only attempts with no saved answers and no result are listed. Abandoning one preserves its history and permits the learner to start a new attempt when the exam is active.
+          Review recent attempts, saved answers, submitted results and other exams linked to the same assessment component. The latest 250 attempts are shown.
         </p>
       </div>
 
       {attempts.length === 0 ? (
         <p className="rounded-lg border p-4 text-sm text-muted-foreground">
-          There are no empty in-progress attempts to review.
+          No CBT attempts were found for this school.
         </p>
       ) : (
-        <div className="space-y-3">
-          {attempts.map((attempt) => (
-            <section key={attempt.id} className="space-y-3 rounded-lg border p-4">
-              <div className="grid gap-2 text-sm sm:grid-cols-2">
-                <p><span className="font-medium">Learner:</span> {attempt.student.firstName} {attempt.student.lastName}</p>
-                <p><span className="font-medium">Admission No:</span> {attempt.student.admissionNo ?? "—"}</p>
-                <p><span className="font-medium">Class:</span> {attempt.student.class.name}</p>
-                <p><span className="font-medium">Exam:</span> {attempt.exam.title}</p>
-                <p><span className="font-medium">Subject:</span> {attempt.exam.subject.name}</p>
-                <p><span className="font-medium">Exam status:</span> {attempt.exam.status}</p>
-                <p><span className="font-medium">Attempt:</span> #{attempt.attemptNumber} (ID {attempt.id})</p>
-                <p><span className="font-medium">Started:</span> {attempt.startedAt.toLocaleString("en-NG")}</p>
-              </div>
-              <AbandonAttemptButton attemptId={attempt.id} />
-            </section>
-          ))}
+        <div className="space-y-4">
+          {attempts.map((attempt) => {
+            const related = attempt.exam.assessmentComponentId
+              ? relatedExams.filter((exam) =>
+                  exam.assessmentComponentId === attempt.exam.assessmentComponentId
+                )
+              : []
+            const canAbandon =
+              attempt.status === "IN_PROGRESS" &&
+              attempt.exam.status === "CLOSED" &&
+              attempt._count.answers === 0 &&
+              !attempt.result
+
+            return (
+              <section key={attempt.id} className="space-y-3 rounded-lg border p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-semibold">
+                    {attempt.student.firstName} {attempt.student.lastName}
+                  </h2>
+                  <span className="rounded-full border px-2 py-1 text-xs font-medium">
+                    {attempt.status.replace("_", " ")}
+                  </span>
+                </div>
+
+                <div className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                  <p><span className="font-medium">Admission No:</span> {attempt.student.admissionNo ?? "—"}</p>
+                  <p><span className="font-medium">Class:</span> {attempt.student.class.name}</p>
+                  <p><span className="font-medium">Subject:</span> {attempt.exam.subject.name}</p>
+                  <p><span className="font-medium">Exam:</span> {attempt.exam.title} (ID {attempt.exam.id})</p>
+                  <p><span className="font-medium">Exam status:</span> {attempt.exam.status}</p>
+                  <p><span className="font-medium">Attempt:</span> #{attempt.attemptNumber} (ID {attempt.id})</p>
+                  <p><span className="font-medium">Exam marks:</span> {attempt.exam.totalMarks}</p>
+                  <p><span className="font-medium">Saved answers:</span> {attempt._count.answers}</p>
+                  <p><span className="font-medium">Started:</span> {attempt.startedAt.toLocaleString("en-NG")}</p>
+                  <p><span className="font-medium">Submitted:</span> {attempt.submittedAt?.toLocaleString("en-NG") ?? "—"}</p>
+                </div>
+
+                {attempt.result ? (
+                  <div className="rounded-md bg-muted/50 p-3 text-sm">
+                    <p className="font-medium">Saved result</p>
+                    <p>
+                      Score: {Number(attempt.result.score)} / {attempt.exam.totalMarks}
+                      {" · "}Percentage: {Number(attempt.result.percentage).toFixed(2)}%
+                      {" · "}Grade: {attempt.result.grade}
+                    </p>
+                  </div>
+                ) : null}
+
+                {related.length > 0 ? (
+                  <div className="space-y-2 rounded-md border p-3">
+                    <p className="text-sm font-semibold">Other exams using this assessment component</p>
+                    {related.map((exam) => {
+                      const learnerAttempts = exam.attempts.filter(
+                        (item) => item.studentId === attempt.studentId
+                      )
+                      return (
+                        <div key={exam.id} className="text-sm">
+                          <p className="font-medium">
+                            {exam.title} (Exam #{exam.id}, {exam.totalMarks} marks, {exam.status})
+                          </p>
+                          {learnerAttempts.length > 0 ? (
+                            learnerAttempts.map((item) => (
+                              <p key={item.attemptNumber} className="pl-3 text-muted-foreground">
+                                Learner attempt #{item.attemptNumber}: {item.status}
+                                {item.result
+                                  ? " · " + Number(item.result.score) + " marks · " +
+                                    Number(item.result.percentage).toFixed(2) + "% · Grade " +
+                                    item.result.grade
+                                  : " · No submitted result"}
+                              </p>
+                            ))
+                          ) : (
+                            <p className="pl-3 text-muted-foreground">No attempt by this learner.</p>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {attempt.exam.assessmentComponentId
+                      ? "No other exam is linked to this assessment component."
+                      : "This exam is not linked to an assessment component, so an automatic replacement match is unavailable."}
+                  </p>
+                )}
+
+                {canAbandon ? (
+                  <AbandonAttemptButton attemptId={attempt.id} />
+                ) : attempt.status === "IN_PROGRESS" ? (
+                  <p className="text-xs text-muted-foreground">
+                    This attempt cannot be abandoned here because it has saved work, a result, or its exam is not closed.
+                  </p>
+                ) : null}
+              </section>
+            )
+          })}
         </div>
       )}
     </main>
