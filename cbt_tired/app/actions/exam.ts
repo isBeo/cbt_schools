@@ -713,7 +713,7 @@ export async function createExam(formData: FormData) {
 
   if (
     typeof title !== "string" ||
-    !title.trim() ||
+    !title.trim()
   ) {
     throw new Error("Please provide all required exam details.")
   }
