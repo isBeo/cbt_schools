@@ -197,6 +197,7 @@ export async function calculateTermResults(
                       },
                       select: {
                         studentId: true,
+                        attemptNumber: true,
                         status: true,
                         submittedAt: true,
                         result: {
@@ -745,9 +746,15 @@ export async function calculateTermResults(
 
               if (isCbtObjective) {
                 for (const exam of component.exams) {
-                  const attempt = exam.attempts.find(
-                    (item) => item.studentId === student.id
-                  )
+                  const attempt = exam.attempts
+                    .filter(
+                      (item) =>
+                        item.studentId === student.id &&
+                        item.submittedAt !== null &&
+                        (item.status === "SUBMITTED" || item.status === "GRADED") &&
+                        item.result !== null
+                    )
+                    .sort((a, b) => b.attemptNumber - a.attemptNumber)[0]
 
                   if (
                     !attempt ||
@@ -942,9 +949,15 @@ export async function calculateTermResults(
                 let rawMaximumMarks = 0
 
                 for (const exam of component.exams) {
-                  const attempt = exam.attempts.find(
-                    (item) => item.studentId === student.id
-                  )
+                  const attempt = exam.attempts
+                    .filter(
+                      (item) =>
+                        item.studentId === student.id &&
+                        item.submittedAt !== null &&
+                        (item.status === "SUBMITTED" || item.status === "GRADED") &&
+                        item.result !== null
+                    )
+                    .sort((a, b) => b.attemptNumber - a.attemptNumber)[0]
 
                   if (
                     !attempt ||
