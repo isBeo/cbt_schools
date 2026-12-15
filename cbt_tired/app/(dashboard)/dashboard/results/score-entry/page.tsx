@@ -493,6 +493,12 @@ export default async function ScoreEntryPage({
         <p className="mt-2 text-sm text-muted-foreground">
           Select a class, learner and subject to manage assessment scores.
         </p>
+        <Link
+          href="/dashboard/results/score-entry/subject"
+          className="mt-3 inline-flex min-h-10 items-center rounded-lg border px-3 py-2 text-sm font-medium transition hover:bg-muted"
+        >
+          Enter scores subject by subject →
+        </Link>
       </div>
 
       <section className="rounded-xl border bg-card p-4 sm:p-6">
