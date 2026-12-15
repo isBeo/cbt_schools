@@ -576,6 +576,18 @@ export async function updateSubjectObjectiveConfiguration(
           })
         }
 
+        // Assessment configuration changes invalidate every draft for this
+        // class-period so old component allocations cannot be finalized.
+        const invalidatedDrafts = await tx.termResult.deleteMany({
+          where: {
+            schoolId,
+            classId: input.classId,
+            sessionId: input.sessionId,
+            termId: input.termId,
+            status: "DRAFT",
+          },
+        })
+
         await tx.auditLog.create({
           data: {
             userId,
@@ -602,6 +614,7 @@ export async function updateSubjectObjectiveConfiguration(
               changedComponentIds: changedComponents.map(
                 (component) => component.id
               ),
+              invalidatedDraftResultCount: invalidatedDrafts.count,
               components: updates,
             },
           },
