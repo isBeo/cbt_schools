@@ -326,69 +326,82 @@ export async function abandonExamAttempt(attemptId: number) {
   const schoolId = Number(session.user.schoolId)
   const userId = Number(session.user.id)
 
-  const attempt = await prisma.examAttempt.findFirst({
-    where: {
-      id: attemptId,
-      exam: { class: { schoolId } },
+  await prisma.$transaction(
+    async (tx) => {
+      const attempt = await tx.examAttempt.findFirst({
+        where: {
+          id: attemptId,
+          exam: { class: { schoolId } },
+        },
+        include: {
+          exam: { select: { id: true, title: true, classId: true, status: true } },
+          student: { select: { id: true, firstName: true, lastName: true } },
+          answers: { select: { id: true }, take: 1 },
+          result: { select: { id: true } },
+        },
+      })
+
+      if (!attempt) {
+        throw new Error("Exam attempt not found in your school.")
+      }
+
+      if (attempt.status !== "IN_PROGRESS") {
+        throw new Error("Only an in-progress attempt can be abandoned.")
+      }
+
+      if (attempt.exam.status !== "CLOSED") {
+        throw new Error("Close the examination before abandoning an attempt.")
+      }
+
+      if (attempt.answers.length > 0 || attempt.result) {
+        throw new Error(
+          "This attempt contains saved work or a result and cannot be abandoned using this action."
+        )
+      }
+
+      const updated = await tx.examAttempt.updateMany({
+        where: {
+          id: attempt.id,
+          status: "IN_PROGRESS",
+        },
+        data: { status: "ABANDONED" },
+      })
+
+      if (updated.count !== 1) {
+        throw new Error(
+          "The attempt changed while being processed. Refresh and try again."
+        )
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId,
+          schoolId,
+          actorName: session.user.name || "School Administrator",
+          actorRole: "SCHOOL_ADMIN",
+          action: "UPDATE",
+          entity: "EXAM_ATTEMPT",
+          entityId: String(attempt.id),
+          description:
+            "Abandoned empty CBT attempt #" + attempt.id + " for " +
+            attempt.student.firstName + " " + attempt.student.lastName +
+            ' in "' + attempt.exam.title + '". A retake is now permitted.',
+          metadata: {
+            attemptId: attempt.id,
+            studentId: attempt.student.id,
+            examId: attempt.exam.id,
+            previousStatus: "IN_PROGRESS",
+            newStatus: "ABANDONED",
+          },
+        },
+      })
     },
-    include: {
-      exam: { select: { id: true, title: true, classId: true, status: true } },
-      student: { select: { id: true, firstName: true, lastName: true } },
-      answers: { select: { id: true }, take: 1 },
-      result: { select: { id: true } },
-    },
-  })
-
-  if (!attempt) {
-    throw new Error("Exam attempt not found in your school.")
-  }
-
-  if (attempt.status !== "IN_PROGRESS") {
-    throw new Error("Only an in-progress attempt can be abandoned.")
-  }
-
-  if (attempt.exam.status !== "CLOSED") {
-    throw new Error("Close the examination before abandoning an attempt.")
-  }
-
-  if (attempt.answers.length > 0 || attempt.result) {
-    throw new Error("This attempt contains saved work or a result and cannot be abandoned using this action.")
-  }
-
-  const updated = await prisma.examAttempt.updateMany({
-    where: {
-      id: attempt.id,
-      status: "IN_PROGRESS",
-    },
-    data: { status: "ABANDONED" },
-  })
-
-  if (updated.count !== 1) {
-    throw new Error("The attempt changed while being processed. Refresh and try again.")
-  }
-
-  await prisma.auditLog.create({
-    data: {
-      userId,
-      schoolId,
-      actorName: session.user.name || "School Administrator",
-      actorRole: "SCHOOL_ADMIN",
-      action: "UPDATE",
-      entity: "EXAM_ATTEMPT",
-      entityId: String(attempt.id),
-      description: `Abandoned empty CBT attempt #${attempt.id} for ${attempt.student.firstName} ${attempt.student.lastName} in "${attempt.exam.title}". A retake is now permitted.`,
-      metadata: {
-        attemptId: attempt.id,
-        studentId: attempt.student.id,
-        examId: attempt.exam.id,
-        previousStatus: "IN_PROGRESS",
-        newStatus: "ABANDONED",
-      },
-    },
-  })
+    { maxWait: 15000, timeout: 30000 }
+  )
 
   revalidatePath("/student/exams")
   revalidatePath("/dashboard/exams")
+  revalidatePath("/dashboard/exams/attempts")
   return { success: true }
 }
 
