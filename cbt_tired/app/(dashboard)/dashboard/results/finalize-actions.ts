@@ -128,6 +128,7 @@ export async function finalizeTermResults(
               select: {
                 id: true,
                 subjectId: true,
+                name: true,
                 maxScore: true,
                 weightPercentage: true,
                 subject: {
@@ -235,14 +236,34 @@ export async function finalizeTermResults(
             id: true,
             studentId: true,
             status: true,
+            totalScore: true,
+            totalPossible: true,
+            averagePercentage: true,
+            position: true,
+            classPopulation: true,
             subjectResults: {
               select: {
                 id: true,
                 subjectId: true,
+                totalScore: true,
+                percentage: true,
+                grade: true,
+                remark: true,
+                highestScore: true,
+                lowestScore: true,
+                classAverage: true,
+                position: true,
                 componentResults: {
                   select: {
                     id: true,
                     assessmentComponentId: true,
+                    componentName: true,
+                    maxScore: true,
+                    weightPercentage: true,
+                    earnedMarks: true,
+                    allocatedMarks: true,
+                    normalizedScore: true,
+                    weightedScore: true,
                   },
                 },
               },
@@ -357,6 +378,149 @@ export async function finalizeTermResults(
             if (!hasExactComponents) {
               throw new Error(
                 `A subject result for learner ID ${result.studentId} does not contain the exact active assessment components configured for subject ID ${subject.subjectId}. Recalculate the draft results before finalization.`
+              )
+            }
+          }
+        }
+
+        // Validate the saved calculation snapshots against the current
+        // configuration and school grading scale before finalization.
+        const gradingScales = await tx.gradingScale.findMany({
+          where: { schoolId },
+          orderBy: { sortOrder: "asc" },
+          select: {
+            grade: true,
+            minPercentage: true,
+            maxPercentage: true,
+            remark: true,
+          },
+        })
+
+        if (gradingScales.length === 0) {
+          throw new Error("No grading scale is configured for your school.")
+        }
+
+        const closeEnough = (actual: number, expected: number) =>
+          Number.isFinite(actual) && Math.abs(actual - expected) <= 0.02
+        const round2 = (value: number) => Number(value.toFixed(2))
+        const expectedComponentById = new Map(
+          configuredComponents.map((component) => [component.id, component])
+        )
+        const expectedGrade = (percentage: number) => {
+          const matches = gradingScales.filter((scale) =>
+            percentage >= Number(scale.minPercentage) &&
+            percentage <= Number(scale.maxPercentage)
+          )
+          if (matches.length !== 1) {
+            throw new Error(
+              `The grading scale does not contain exactly one grade range for ${percentage}%. Correct the grading scale before finalization.`
+            )
+          }
+          return matches[0]
+        }
+
+        const learnerOverallScores = results.map((result) => {
+          const percentages = result.subjectResults.map((subject) =>
+            Number(subject.percentage)
+          )
+          const totalScore = round2(percentages.reduce((sum, value) => sum + value, 0))
+          const totalPossible = percentages.length * 100
+          const averagePercentage = round2(
+            totalPossible > 0 ? (totalScore / totalPossible) * 100 : 0
+          )
+          return { id: result.studentId, totalScore, totalPossible, averagePercentage }
+        })
+        const sortedOverall = [...learnerOverallScores].sort(
+          (a, b) => b.averagePercentage - a.averagePercentage
+        )
+
+        for (const result of results) {
+          const overall = learnerOverallScores.find(
+            (item) => item.id === result.studentId
+          )!
+          const expectedPosition =
+            sortedOverall.filter((item) => item.averagePercentage > overall.averagePercentage).length + 1
+
+          if (
+            !closeEnough(Number(result.totalScore), overall.totalScore) ||
+            !closeEnough(Number(result.totalPossible), overall.totalPossible) ||
+            !closeEnough(Number(result.averagePercentage), overall.averagePercentage) ||
+            result.position !== expectedPosition ||
+            result.classPopulation !== students.length
+          ) {
+            throw new Error(
+              `Learner ID ${result.studentId} has inconsistent overall totals, average, population or position. Recalculate the draft results before finalization.`
+            )
+          }
+
+          for (const subject of result.subjectResults) {
+            const subjectScores = results.map((item) => {
+              const row = item.subjectResults.find(
+                (entry) => entry.subjectId === subject.subjectId
+              )!
+              return { id: item.studentId, score: Number(row.percentage) }
+            })
+            const ownScore = Number(subject.percentage)
+            const highest = Math.max(...subjectScores.map((item) => item.score))
+            const lowest = Math.min(...subjectScores.map((item) => item.score))
+            const average = round2(
+              subjectScores.reduce((sum, item) => sum + item.score, 0) / subjectScores.length
+            )
+            const position =
+              subjectScores.filter((item) => item.score > ownScore).length + 1
+
+            if (
+              !closeEnough(Number(subject.totalScore), ownScore) ||
+              !closeEnough(Number(subject.highestScore), highest) ||
+              !closeEnough(Number(subject.lowestScore), lowest) ||
+              !closeEnough(Number(subject.classAverage), average) ||
+              subject.position !== position
+            ) {
+              throw new Error(
+                `Learner ID ${result.studentId} has inconsistent statistics or position in subject ID ${subject.subjectId}. Recalculate the draft results before finalization.`
+              )
+            }
+
+            const grade = expectedGrade(ownScore)
+            if (subject.grade !== grade.grade || subject.remark !== grade.remark) {
+              throw new Error(
+                `Learner ID ${result.studentId} has a grade or remark that does not match the school's grading scale in subject ID ${subject.subjectId}. Recalculate the draft results before finalization.`
+              )
+            }
+
+            const snapshots = subject.componentResults
+            let calculatedPercentage = 0
+            for (const snapshot of snapshots) {
+              const configured = snapshot.assessmentComponentId === null
+                ? undefined
+                : expectedComponentById.get(snapshot.assessmentComponentId)
+              if (!configured) {
+                throw new Error("A draft component no longer matches the active assessment configuration. Recalculate before finalization.")
+              }
+              const maxScore = Number(configured.maxScore)
+              const weight = Number(configured.weightPercentage)
+              const earned = Number(snapshot.earnedMarks)
+              const weighted = (earned / maxScore) * weight
+
+              if (
+                snapshot.componentName !== configured.name ||
+                !closeEnough(Number(snapshot.maxScore), maxScore) ||
+                !closeEnough(Number(snapshot.weightPercentage), weight) ||
+                !Number.isFinite(earned) || earned < 0 || earned > maxScore ||
+                !closeEnough(Number(snapshot.allocatedMarks), maxScore) ||
+                !closeEnough(Number(snapshot.normalizedScore), round2(earned)) ||
+                !closeEnough(Number(snapshot.weightedScore), round2(weighted))
+              ) {
+                throw new Error(
+                  `A component calculation for learner ID ${result.studentId}, subject ID ${subject.subjectId} is inconsistent with its configuration. Recalculate before finalization.`
+                )
+              }
+              calculatedPercentage += weighted
+            }
+
+            if (!closeEnough(ownScore, round2(calculatedPercentage))) {
+              throw new Error(
+                `Learner ID ${result.studentId} has a subject total that does not equal its component contributions. Recalculate before finalization.`
               )
             }
           }
