@@ -35,6 +35,10 @@ export default async function ExamAttemptsPage() {
           title: true,
           status: true,
           totalMarks: true,
+          classId: true,
+          subjectId: true,
+          term: true,
+          session: true,
           assessmentComponentId: true,
           subject: { select: { name: true } },
         },
@@ -51,11 +55,17 @@ export default async function ExamAttemptsPage() {
       .filter((id): id is number => id !== null)
   )]
   const studentIds = [...new Set(attempts.map((item) => item.studentId))]
+  const examScopes = [...new Map(
+    attempts.map((item) => [
+      item.exam.classId + ":" + item.exam.subjectId,
+      { classId: item.exam.classId, subjectId: item.exam.subjectId },
+    ])
+  ).values()]
 
-  const relatedExams = componentIds.length && studentIds.length
+  const relatedExams = examScopes.length && studentIds.length
     ? await prisma.exam.findMany({
         where: {
-          assessmentComponentId: { in: componentIds },
+          OR: examScopes,
           class: { schoolId },
         },
         select: {
@@ -63,6 +73,10 @@ export default async function ExamAttemptsPage() {
           title: true,
           status: true,
           totalMarks: true,
+          classId: true,
+          subjectId: true,
+          term: true,
+          session: true,
           assessmentComponentId: true,
           attempts: {
             where: { studentId: { in: studentIds } },
@@ -97,12 +111,18 @@ export default async function ExamAttemptsPage() {
       ) : (
         <div className="space-y-4">
           {attempts.map((attempt) => {
-            const related = attempt.exam.assessmentComponentId
-              ? relatedExams.filter((exam) =>
-                  exam.assessmentComponentId === attempt.exam.assessmentComponentId &&
-                  exam.id !== attempt.exam.id
-                )
-              : []
+            const related = relatedExams.filter((exam) => {
+              if (exam.id === attempt.exam.id) return false
+              if (attempt.exam.assessmentComponentId) {
+                return exam.assessmentComponentId === attempt.exam.assessmentComponentId
+              }
+              return (
+                exam.classId === attempt.exam.classId &&
+                exam.subjectId === attempt.exam.subjectId &&
+                exam.term === attempt.exam.term &&
+                exam.session === attempt.exam.session
+              )
+            })
             const canAbandon =
               attempt.status === "IN_PROGRESS" &&
               attempt.exam.status === "CLOSED" &&
@@ -146,7 +166,11 @@ export default async function ExamAttemptsPage() {
 
                 {related.length > 0 ? (
                   <div className="space-y-2 rounded-md border p-3">
-                    <p className="text-sm font-semibold">Other exams using this assessment component</p>
+                    <p className="text-sm font-semibold">
+                      {attempt.exam.assessmentComponentId
+                        ? "Other exams using this assessment component"
+                        : "Possible replacement exams for this unlinked legacy examination"}
+                    </p>
                     {related.map((exam) => {
                       const learnerAttempts = exam.attempts.filter(
                         (item) => item.studentId === attempt.studentId
@@ -178,7 +202,7 @@ export default async function ExamAttemptsPage() {
                   <p className="text-xs text-muted-foreground">
                     {attempt.exam.assessmentComponentId
                       ? "No other exam is linked to this assessment component."
-                      : "This exam is not linked to an assessment component, so an automatic replacement match is unavailable."}
+                      : "This exam has no assessment-component link. No same-class, subject, session and term candidate was found."}
                   </p>
                 )}
 
