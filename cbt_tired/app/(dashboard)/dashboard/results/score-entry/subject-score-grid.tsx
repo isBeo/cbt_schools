@@ -187,7 +187,7 @@ export default function SubjectScoreGrid({
                       ) : (
                         <div className="min-w-28 rounded-md bg-muted/60 px-2 py-2 tabular-nums">
                           {component.source === "CBT"
-                            ? learner.scores[component.id] ?? "—"
+                            ? learner.scores[component.id] ?? <span className="text-xs text-amber-700">Awaiting CBT</span>
                             : <span className="text-xs text-amber-700">Awaiting CBT</span>}
                         </div>
                       )}
