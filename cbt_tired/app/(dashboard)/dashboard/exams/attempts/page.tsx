@@ -20,6 +20,7 @@ export default async function ExamAttemptsPage() {
       status: "IN_PROGRESS",
       exam: {
         class: { schoolId: session.user.schoolId },
+        status: "CLOSED",
       },
       answers: { none: {} },
       result: { is: null },
