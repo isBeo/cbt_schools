@@ -1113,8 +1113,6 @@ export async function createExam(formData: FormData) {
     throw new Error("You are not authorized to create exams.")
   }
 
-  const title = formData.get("title")
-
   const durationMinutes = Number(formData.get("durationMinutes"))
   const classId = Number(formData.get("classId"))
   const subjectId = Number(formData.get("subjectId"))
@@ -1125,13 +1123,6 @@ export async function createExam(formData: FormData) {
   const bankQuestionIds = formData
     .getAll("bankQuestionIds")
     .map((value) => Number(value))
-
-  if (
-    typeof title !== "string" ||
-    !title.trim()
-  ) {
-    throw new Error("Please provide all required exam details.")
-  }
 
   if (
     !Number.isInteger(durationMinutes) ||
@@ -1164,6 +1155,7 @@ export async function createExam(formData: FormData) {
       select: {
         id: true,
         schoolId: true,
+        name: true,
       },
     }),
   ])
@@ -1174,6 +1166,12 @@ export async function createExam(formData: FormData) {
 
   if (classRecord.schoolId !== subjectRecord.schoolId) {
     throw new Error("Class and subject must belong to the same school.")
+  }
+
+  const examTitle = subjectRecord.name.replace(/\s+/g, " ").trim()
+
+  if (!examTitle) {
+    throw new Error("The selected subject must have a valid name.")
   }
 
   if (role === "SCHOOL_ADMIN") {
@@ -1443,7 +1441,7 @@ export async function createExam(formData: FormData) {
 
       const exam = await tx.exam.create({
         data: {
-          title: title.trim(),
+          title: examTitle,
           term: activeTerm.name,
           session: activeSession.name,
           durationMinutes,
