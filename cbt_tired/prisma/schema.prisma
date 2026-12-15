@@ -252,8 +252,9 @@ model Option {
 }
 
 model ExamAttempt {
-  id          Int             @id @default(autoincrement())
-  startedAt   DateTime
+  id            Int             @id @default(autoincrement())
+  attemptNumber Int             @default(1)
+  startedAt     DateTime
   submittedAt DateTime?
   status      AttemptStatus   @default(IN_PROGRESS)
   studentId   Int
@@ -263,7 +264,8 @@ model ExamAttempt {
   result      Result?
   answers     StudentAnswer[]
 
-  @@unique([studentId, examId])
+  @@unique([studentId, examId, attemptNumber])
+  @@index([studentId, examId, status])
 }
 
 model StudentAnswer {
@@ -491,6 +493,7 @@ enum AttemptStatus {
   IN_PROGRESS
   SUBMITTED
   GRADED
+  ABANDONED
 }
 
 enum Role {
