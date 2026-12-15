@@ -484,6 +484,7 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
           title: true,
           status: true,
           classId: true,
+          totalMarks: true,
           subjectId: true,
           term: true,
           session: true,
