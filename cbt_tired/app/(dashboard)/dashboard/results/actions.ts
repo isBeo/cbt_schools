@@ -973,8 +973,8 @@ export async function calculateTermResults(
               let earnedMarks = 0
 
               // CBT Objective scores come only from submitted CBT results.
-              // Normalize the combined raw CBT score to the configured
-              // Objective maximum (20 or 60 marks).
+              // Use the latest valid submitted result across linked replacement
+              // exams, then normalize it to the configured Objective maximum.
               if (code === "Obj" && (mode === "CBT" || (mode === "CUSTOM" && configurationBySubject.get(subjectId)?.usesCbtObjective))) {
                 const selectedCbtResult =
                   selectedCbtObjectiveByStudentComponent.get(
