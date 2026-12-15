@@ -435,6 +435,216 @@ export async function abandonExamAttempt(attemptId: number) {
   return { success: true }
 }
 
+
+export async function confirmExamReplacement(oldExamId: number, replacementExamId: number) {
+  const session = await auth()
+
+  if (
+    !session?.user ||
+    session.user.role !== "SCHOOL_ADMIN" ||
+    !session.user.schoolId
+  ) {
+    throw new Error("Only a school administrator can confirm an exam replacement.")
+  }
+
+  if (
+    !Number.isInteger(oldExamId) ||
+    oldExamId <= 0 ||
+    !Number.isInteger(replacementExamId) ||
+    replacementExamId <= 0 ||
+    oldExamId === replacementExamId
+  ) {
+    throw new Error("Select two different valid examinations.")
+  }
+
+  const schoolId = Number(session.user.schoolId)
+  const userId = Number(session.user.id)
+
+  await prisma.$transaction(
+    async (tx) => {
+      const oldExam = await tx.exam.findFirst({
+        where: { id: oldExamId, class: { schoolId } },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          classId: true,
+          subjectId: true,
+          term: true,
+          session: true,
+          assessmentComponentId: true,
+          replacedByExamId: true,
+        },
+      })
+
+      const replacement = await tx.exam.findFirst({
+        where: { id: replacementExamId, class: { schoolId } },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          classId: true,
+          subjectId: true,
+          term: true,
+          session: true,
+          assessmentComponentId: true,
+          assessmentComponent: {
+            select: {
+              id: true,
+              schoolId: true,
+              classId: true,
+              subjectId: true,
+              sessionId: true,
+              termId: true,
+              isActive: true,
+              templateComponent: { select: { code: true } },
+            },
+          },
+          attempts: {
+            where: {
+              status: { in: ["SUBMITTED", "GRADED"] },
+              result: { isNot: null },
+            },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      })
+
+      if (!oldExam || !replacement) {
+        throw new Error("Both examinations must belong to your school.")
+      }
+
+      if (oldExam.status !== "CLOSED" || replacement.status !== "CLOSED") {
+        throw new Error("Both the old and replacement examinations must be closed.")
+      }
+
+      if (oldExam.assessmentComponentId !== null) {
+        throw new Error(
+          "This examination is already linked to an assessment component. Its component-linked exams are handled automatically by Results Compilation."
+        )
+      }
+
+      if (oldExam.replacedByExamId) {
+        throw new Error("A replacement has already been confirmed for this examination.")
+      }
+
+      if (
+        oldExam.classId !== replacement.classId ||
+        oldExam.subjectId !== replacement.subjectId ||
+        oldExam.term !== replacement.term ||
+        oldExam.session !== replacement.session
+      ) {
+        throw new Error(
+          "The examinations must have the same class, subject, academic session and term."
+        )
+      }
+
+      const component = replacement.assessmentComponent
+      if (
+        !component ||
+        replacement.assessmentComponentId === null ||
+        !component.isActive ||
+        component.schoolId !== schoolId ||
+        component.classId !== replacement.classId ||
+        component.subjectId !== replacement.subjectId ||
+        component.templateComponent?.code !== "Obj"
+      ) {
+        throw new Error(
+          "The replacement must be linked to an active Objective assessment component in your school."
+        )
+      }
+
+      const configuration = await tx.subjectAssessmentConfiguration.findUnique({
+        where: {
+          schoolId_classId_subjectId_sessionId_termId: {
+            schoolId,
+            classId: component.classId,
+            subjectId: component.subjectId,
+            sessionId: component.sessionId,
+            termId: component.termId,
+          },
+        },
+        select: { objectiveExamMode: true, usesCbtObjective: true },
+      })
+
+      if (
+        !configuration ||
+        !(
+          configuration.objectiveExamMode === "CBT" ||
+          (configuration.objectiveExamMode === "CUSTOM" &&
+            configuration.usesCbtObjective)
+        )
+      ) {
+        throw new Error(
+          "The replacement's Objective configuration must allow CBT."
+        )
+      }
+
+      if (replacement.attempts.length === 0) {
+        throw new Error(
+          "The replacement examination must have at least one submitted or graded result."
+        )
+      }
+
+      const alreadyUsed = await tx.exam.findFirst({
+        where: { replacedByExamId: replacement.id },
+        select: { id: true },
+      })
+
+      if (alreadyUsed) {
+        throw new Error("This replacement examination is already assigned to another old examination.")
+      }
+
+      const updated = await tx.exam.updateMany({
+        where: {
+          id: oldExam.id,
+          class: { schoolId },
+          replacedByExamId: null,
+          assessmentComponentId: null,
+          status: "CLOSED",
+        },
+        data: { replacedByExamId: replacement.id },
+      })
+
+      if (updated.count !== 1) {
+        throw new Error(
+          "The old examination changed while being processed. Refresh and try again."
+        )
+      }
+
+      await tx.auditLog.create({
+        data: {
+          userId,
+          schoolId,
+          actorName: session.user.name || "School Administrator",
+          actorRole: "SCHOOL_ADMIN",
+          action: "UPDATE",
+          entity: "EXAM_REPLACEMENT",
+          entityId: String(oldExam.id),
+          description:
+            'Confirmed "' + replacement.title + '" (exam #' + replacement.id +
+            ') as the replacement for "' + oldExam.title + '" (exam #' +
+            oldExam.id + ").",
+          metadata: {
+            oldExamId: oldExam.id,
+            oldExamTitle: oldExam.title,
+            replacementExamId: replacement.id,
+            replacementExamTitle: replacement.title,
+            assessmentComponentId: component.id,
+          },
+        },
+      })
+    },
+    { maxWait: 15000, timeout: 30000 }
+  )
+
+  revalidatePath("/dashboard/exams")
+  revalidatePath("/dashboard/exams/attempts")
+  revalidatePath("/dashboard/results")
+  return { success: true }
+}
+
 // CHECK WHETHER THE STUDENT HAS ANY UNATTEMPTED EXAMS
 export async function hasAvailableExams() {
   const session = await auth()
