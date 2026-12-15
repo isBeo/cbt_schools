@@ -194,7 +194,7 @@ export default async function ExamsPage() {
             href="/dashboard/exams/attempts"
             className="mt-3 inline-flex rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted"
           >
-            Review abandoned / in-progress attempts
+            Review CBT examination history
           </Link>
         )}
       </div>
