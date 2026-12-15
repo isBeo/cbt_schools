@@ -1,12 +1,10 @@
-
 "use client"
 
+import Link from "next/link"
 import { useEffect } from "react"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import type { Role } from "@/lib/generated/prisma/client"
 import { useSidebar } from "@/components/ui/sidebar"
-import { RiGraduationCapLine } from "@remixicon/react"
-
 import {
   RiDashboardLine,
   RiSchoolLine,
@@ -16,6 +14,7 @@ import {
   RiQuestionLine,
   RiBarChartLine,
   RiSettings4Line,
+  RiGraduationCapLine,
 } from "@remixicon/react"
 
 import {
@@ -50,7 +49,7 @@ const allRoles: Role[] = [
   "PARENT",
 ]
 
-const mainItems: MenuItem[] = [
+const overviewItems: MenuItem[] = [
   {
     title: "Dashboard",
     url: "/dashboard",
@@ -59,25 +58,21 @@ const mainItems: MenuItem[] = [
   },
 ]
 
-const academicItems: MenuItem[] = [
-  {
-    title: "Academic Setup",
-    url: "/dashboard/academic-setup",
-    icon: RiSettings4Line,
-    roles: ["SCHOOL_ADMIN"],
-
-  },
-  {
-  title: "School Profile",
-  url: "/dashboard/school-profile",
-  icon: RiSchoolLine,
-  roles: ["SCHOOL_ADMIN"],
-},
+const platformItems: MenuItem[] = [
   {
     title: "Schools",
     url: "/dashboard/schools",
     icon: RiSchoolLine,
     roles: ["SUPER_ADMIN"],
+  },
+]
+
+const schoolManagementItems: MenuItem[] = [
+  {
+    title: "School Profile",
+    url: "/dashboard/school-profile",
+    icon: RiSchoolLine,
+    roles: ["SCHOOL_ADMIN"],
   },
   {
     title: "Classes",
@@ -111,13 +106,28 @@ const academicItems: MenuItem[] = [
   },
 ]
 
-const examinationItems: MenuItem[] = [
+const academicSetupItems: MenuItem[] = [
   {
-    title: "Student Registration",
-    url: "/register",
-    icon: RiGroupLine,
+    title: "Academic Sessions",
+    url: "/dashboard/academic-setup",
+    icon: RiSettings4Line,
     roles: ["SCHOOL_ADMIN"],
   },
+  {
+    title: "Assessment Setup",
+    url: "/dashboard/assessment-components",
+    icon: RiFileList3Line,
+    roles: ["SCHOOL_ADMIN"],
+  },
+  {
+    title: "Grading Scale",
+    url: "/dashboard/grading",
+    icon: RiBarChartLine,
+    roles: ["SCHOOL_ADMIN"],
+  },
+]
+
+const examinationItems: MenuItem[] = [
   {
     title: "Question Bank",
     url: "/dashboard/questions",
@@ -137,49 +147,32 @@ const examinationItems: MenuItem[] = [
     roles: ["SCHOOL_ADMIN", "TEACHER"],
   },
   {
-    title: "Assessment Components",
-    url: "/dashboard/assessment-components",
-    icon: RiSettings4Line,
-    roles: ["SCHOOL_ADMIN"],
-  },
-  {
-    title: "Grading Configuration",
-    url: "/dashboard/grading",
-    icon: RiBarChartLine,
-    roles: ["SCHOOL_ADMIN"],
-  },
-  {
-    title: "Manual Score Entry",
-    url: "/dashboard/results/manual-score-entry",
-    icon: RiFileList3Line,
+    title: "Score Entry",
+    url: "/dashboard/results/score-entry",
+    icon: RiBook2Line,
     roles: ["SCHOOL_ADMIN", "TEACHER"],
   },
 ]
 
 export function AppSidebar({ role, schoolName }: AppSidebarProps) {
   const pathname = usePathname()
-  const router = useRouter()
-
   const { state, isMobile, setOpenMobile } = useSidebar()
 
   useEffect(() => {
-    if (isMobile) {
-      setOpenMobile(false)
-    }
+    if (isMobile) setOpenMobile(false)
   }, [pathname, isMobile, setOpenMobile])
 
   function renderItems(items: MenuItem[]) {
     return items
       .filter((item) => item.roles.includes(role))
       .map((item) => (
-        <SidebarMenuItem key={item.title}>
+        <SidebarMenuItem key={item.url}>
           <SidebarMenuButton
+            render={<Link href={item.url} />}
             isActive={
               pathname === item.url ||
-              (item.url !== "/dashboard" &&
-                pathname.startsWith(`${item.url}/`))
+              (item.url !== "/dashboard" && pathname.startsWith(`${item.url}/`))
             }
-            onClick={() => router.push(item.url)}
             tooltip={item.title}
           >
             <item.icon className="size-5" />
@@ -189,6 +182,19 @@ export function AppSidebar({ role, schoolName }: AppSidebarProps) {
       ))
   }
 
+  function renderGroup(label: string, items: MenuItem[]) {
+    if (!items.some((item) => item.roles.includes(role))) return null
+
+    return (
+      <SidebarGroup>
+        <SidebarGroupLabel>{label}</SidebarGroupLabel>
+        <SidebarGroupContent>
+          <SidebarMenu>{renderItems(items)}</SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+    )
+  }
+
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="flex items-center justify-center p-4">
@@ -196,15 +202,13 @@ export function AppSidebar({ role, schoolName }: AppSidebarProps) {
           <RiGraduationCapLine className="size-7 text-primary" />
         ) : (
           <div className="flex items-center gap-3">
-            <RiGraduationCapLine className="size-7 text-primary" />
-
+            <RiGraduationCapLine className="size-7 shrink-0 text-primary" />
             <div className="min-w-0">
               <h2 className="my-1 truncate leading-none font-bold">
                 {schoolName || "Ace-Schools"}
               </h2>
-
               <p className="text-xs text-muted-foreground">
-                {role.replace("_", " ")}
+                {role.replaceAll("_", " ")}
               </p>
             </div>
           </div>
@@ -212,33 +216,11 @@ export function AppSidebar({ role, schoolName }: AppSidebarProps) {
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>OVERVIEW</SidebarGroupLabel>
-
-          <SidebarGroupContent>
-            <SidebarMenu>{renderItems(mainItems)}</SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-
-        {academicItems.some((item) => item.roles.includes(role)) && (
-          <SidebarGroup>
-            <SidebarGroupLabel>ACADEMICS</SidebarGroupLabel>
-
-            <SidebarGroupContent>
-              <SidebarMenu>{renderItems(academicItems)}</SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-
-        {examinationItems.some((item) => item.roles.includes(role)) && (
-          <SidebarGroup>
-            <SidebarGroupLabel>EXAMINATIONS</SidebarGroupLabel>
-
-            <SidebarGroupContent>
-              <SidebarMenu>{renderItems(examinationItems)}</SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
+        {renderGroup("OVERVIEW", overviewItems)}
+        {renderGroup("PLATFORM", platformItems)}
+        {renderGroup("SCHOOL MANAGEMENT", schoolManagementItems)}
+        {renderGroup("ACADEMIC SETUP", academicSetupItems)}
+        {renderGroup("EXAMINATIONS & RESULTS", examinationItems)}
       </SidebarContent>
     </Sidebar>
   )
