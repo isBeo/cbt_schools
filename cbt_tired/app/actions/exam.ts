@@ -217,7 +217,11 @@ export async function startExam(examId: number) {
             termId: component.termId,
           },
         },
-        select: { objectiveExamMode: true, usesCbtObjective: true },
+        select: {
+          objectiveExamMode: true,
+          usesCbtObjective: true,
+          hasTheory: true,
+        },
       })
 
       const cbtAllowed =
@@ -231,6 +235,18 @@ export async function startExam(examId: number) {
 
       if (exam.totalMarks !== Number(component.maxScore)) {
         throw new Error("This CBT examination's total marks no longer match its Objective component. Contact the school administrator.")
+      }
+
+      if (configuration.objectiveExamMode === "CBT") {
+        const expectedAllocation = configuration.hasTheory ? 20 : 60
+        if (
+          Number(component.maxScore) !== expectedAllocation ||
+          Number(component.weightPercentage) !== expectedAllocation
+        ) {
+          throw new Error(
+            "The Objective component allocation does not match the configured Theory setting. Contact the school administrator."
+          )
+        }
       }
     }
   }
