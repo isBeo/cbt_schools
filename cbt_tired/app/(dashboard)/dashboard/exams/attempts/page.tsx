@@ -50,10 +50,6 @@ export default async function ExamAttemptsPage() {
     take: 250,
   })
 
-  const componentIds = [...new Set(
-    attempts.map((item) => item.exam.assessmentComponentId)
-      .filter((id): id is number => id !== null)
-  )]
   const studentIds = [...new Set(attempts.map((item) => item.studentId))]
   const examScopes = [...new Map(
     attempts.map((item) => [
