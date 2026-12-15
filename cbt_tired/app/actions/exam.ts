@@ -338,7 +338,7 @@ export async function startExam(examId: number) {
 }
 
 // SCHOOL ADMIN: ABANDON AN EMPTY IN-PROGRESS ATTEMPT TO AUTHORIZE A RETAKE
-export async function abandonExamAttempt(attemptId: number) {
+export async function abandonExamAttempt(attemptId: number, reason: string) {
   const session = await auth()
 
   if (
@@ -351,6 +351,11 @@ export async function abandonExamAttempt(attemptId: number) {
 
   if (!Number.isInteger(attemptId) || attemptId <= 0) {
     throw new Error("Invalid exam attempt.")
+  }
+
+  const normalizedReason = typeof reason === "string" ? reason.trim().slice(0, 500) : ""
+  if (normalizedReason.length < 5) {
+    throw new Error("Enter a reason of at least 5 characters for this status change.")
   }
 
   const schoolId = Number(session.user.schoolId)
@@ -415,13 +420,14 @@ export async function abandonExamAttempt(attemptId: number) {
           description:
             "Abandoned empty CBT attempt #" + attempt.id + " for " +
             attempt.student.firstName + " " + attempt.student.lastName +
-            ' in "' + attempt.exam.title + '". A retake is now permitted.',
+            ' in "' + attempt.exam.title + '". Reason: " + normalizedReason,
           metadata: {
             attemptId: attempt.id,
             studentId: attempt.student.id,
             examId: attempt.exam.id,
             previousStatus: "IN_PROGRESS",
             newStatus: "ABANDONED",
+            reason: normalizedReason,
           },
         },
       })
