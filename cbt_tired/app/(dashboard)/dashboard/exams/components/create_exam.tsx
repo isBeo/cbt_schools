@@ -61,6 +61,10 @@ export default function CreateExam({
     (item) => item.id === Number(assessmentComponentId)
   )
 
+  const selectedSubject = subjects.find(
+    (item) => item.id === Number(subjectId)
+  )
+
   const selectedMarks = bankQuestions
     .filter((question) => selectedQuestionIds.includes(question.id))
     .reduce((total, question) => total + question.marks, 0)
@@ -109,9 +113,15 @@ export default function CreateExam({
 
       <CardContent>
         <form onSubmit={handleSubmit} className="grid gap-4 md:grid-cols-2">
-          <div>
-            <Label htmlFor="title">Exam Title</Label>
-            <Input id="title" name="title" required />
+          <div className="rounded-md border bg-muted/30 p-3">
+            <Label>Exam Title</Label>
+            <p className="mt-1 text-sm font-medium">
+              {selectedSubject?.name.replace(/\s+/g, " ").trim() ||
+                "Automatically uses the selected subject"}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              The selected subject name is applied automatically.
+            </p>
           </div>
 
           <div className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground md:col-span-2">
