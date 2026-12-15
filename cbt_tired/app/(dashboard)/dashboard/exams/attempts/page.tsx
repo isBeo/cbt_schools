@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
 import Link from "next/link"
 import { AbandonAttemptButton } from "../components/abandon-attempt-button"
+import { ConfirmExamReplacementButton } from "../components/confirm-exam-replacement-button"
 
 type SearchParams = {
   q?: string
@@ -118,6 +119,7 @@ export default async function ExamAttemptsPage({
           term: true,
           session: true,
           assessmentComponentId: true,
+          replacedByExamId: true,
           subject: { select: { name: true } },
         },
       },
@@ -155,6 +157,7 @@ export default async function ExamAttemptsPage({
           term: true,
           session: true,
           assessmentComponentId: true,
+          replaces: { select: { id: true, title: true } },
           attempts: {
             where: { studentId: { in: studentIds } },
             select: {
@@ -303,10 +306,17 @@ export default async function ExamAttemptsPage({
                 {related.length > 0 ? (
                   <div className="space-y-2 rounded-md border p-3">
                     <p className="text-sm font-semibold">
-                      {attempt.exam.assessmentComponentId
-                        ? "Other exams using this assessment component"
-                        : "Possible replacement exams for this unlinked legacy examination"}
+                      {attempt.exam.replacedByExamId
+                        ? "Replacement confirmation"
+                        : attempt.exam.assessmentComponentId
+                          ? "Other exams using this assessment component"
+                          : "Related examinations — verify replacement"}
                     </p>
+                    {attempt.exam.replacedByExamId ? (
+                      <p className="text-sm text-green-700">
+                        Replacement confirmed: exam #{attempt.exam.replacedByExamId}.
+                      </p>
+                    ) : null}
                     {related.map((exam) => {
                       const learnerAttempts = exam.attempts.filter(
                         (item) => item.studentId === attempt.studentId
@@ -316,6 +326,11 @@ export default async function ExamAttemptsPage({
                           <p className="font-medium">
                             {exam.title} (Exam #{exam.id}, {exam.totalMarks} marks, {exam.status})
                           </p>
+                          {exam.replaces?.id === attempt.exam.id ? (
+                            <p className="pl-3 text-sm font-medium text-green-700">
+                              Confirmed replacement for this examination.
+                            </p>
+                          ) : null}
                           {learnerAttempts.length > 0 ? (
                             learnerAttempts.map((item) => (
                               <p key={item.attemptNumber} className="pl-3 text-muted-foreground">
@@ -330,6 +345,18 @@ export default async function ExamAttemptsPage({
                           ) : (
                             <p className="pl-3 text-muted-foreground">No attempt by this learner.</p>
                           )}
+                          {!attempt.exam.assessmentComponentId &&
+                            !attempt.exam.replacedByExamId &&
+                            exam.assessmentComponentId !== null &&
+                            exam.status === "CLOSED" &&
+                            learnerAttempts.some((item) =>
+                              (item.status === "SUBMITTED" || item.status === "GRADED") && item.result
+                            ) ? (
+                              <ConfirmExamReplacementButton
+                                oldExamId={attempt.exam.id}
+                                replacementExamId={exam.id}
+                              />
+                            ) : null}
                         </div>
                       )
                     })}
