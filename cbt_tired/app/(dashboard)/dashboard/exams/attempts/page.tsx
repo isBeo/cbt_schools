@@ -51,12 +51,17 @@ export default async function ExamAttemptsPage() {
   })
 
   const studentIds = [...new Set(attempts.map((item) => item.studentId))]
-  const examScopes = [...new Map(
-    attempts.map((item) => [
+  const examScopeMap = new Map<
+    string,
+    { classId: number; subjectId: number }
+  >()
+  for (const item of attempts) {
+    examScopeMap.set(
       item.exam.classId + ":" + item.exam.subjectId,
-      { classId: item.exam.classId, subjectId: item.exam.subjectId },
-    ])
-  ).values()]
+      { classId: item.exam.classId, subjectId: item.exam.subjectId }
+    )
+  }
+  const examScopes = [...examScopeMap.values()]
 
   const relatedExams = examScopes.length && studentIds.length
     ? await prisma.exam.findMany({
