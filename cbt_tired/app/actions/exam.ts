@@ -227,7 +227,7 @@ export async function startExam(examId: number) {
       const cbtAllowed =
         configuration?.objectiveExamMode === "CBT" ||
         (configuration?.objectiveExamMode === "CUSTOM" &&
-          configuration.usesCbtObjective)
+          configuration?.usesCbtObjective === true)
 
       if (!cbtAllowed) {
         throw new Error("This Objective examination is not enabled for CBT in the current assessment configuration.")
@@ -237,7 +237,7 @@ export async function startExam(examId: number) {
         throw new Error("This CBT examination's total marks no longer match its Objective component. Contact the school administrator.")
       }
 
-      if (configuration.objectiveExamMode === "CBT") {
+      if (configuration?.objectiveExamMode === "CBT") {
         const expectedAllocation = configuration.hasTheory ? 20 : 60
         if (
           Number(component.maxScore) !== expectedAllocation ||
@@ -247,6 +247,20 @@ export async function startExam(examId: number) {
             "The Objective component allocation does not match the configured Theory setting. Contact the school administrator."
           )
         }
+      }
+
+      const otherActiveObjectiveExams = await prisma.exam.count({
+        where: {
+          assessmentComponentId: component.id,
+          status: "ACTIVE",
+          id: { not: exam.id },
+        },
+      })
+
+      if (otherActiveObjectiveExams > 0) {
+        throw new Error(
+          "More than one CBT examination is active for this Objective component. Ask the school administrator to close the duplicate examination before starting."
+        )
       }
     }
   }
