@@ -39,6 +39,7 @@ model School {
   name                    String                   @unique
   address                 String?
   logoUrl                 String?
+  reportAccentColor       String                   @default("#1D4ED8") @db.VarChar(7)
   createdAt               DateTime                 @default(now())
   code                    String?                  @unique
   academicSessions        AcademicSession[]
