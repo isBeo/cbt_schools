@@ -43,6 +43,7 @@ export default async function TermReportPage({ params }: PageProps) {
           address: true,
           code: true,
           logoUrl: true,
+          reportAccentColor: true,
         },
       },
       student: {
