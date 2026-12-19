@@ -40,7 +40,7 @@ export function ConfirmExamReplacementButton({
   }
 
   return (
-    <div className="space-y-2 pl-3 pt-2">
+    <div className="space-y-2 pt-2 pl-3">
       <button
         type="button"
         onClick={handleConfirm}

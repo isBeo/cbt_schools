@@ -1,8 +1,7 @@
 import Link from "next/link"
 import { getManualExamForScoreEntry } from "@/app/actions/manual-exam"
 import { redirect, notFound } from "next/navigation"
-import ManualScoreForm from "./manual_score_form" 
-
+import ManualScoreForm from "./manual_score_form"
 
 type Props = {
   params: Promise<{

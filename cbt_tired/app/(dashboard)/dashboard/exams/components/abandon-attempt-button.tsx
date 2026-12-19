@@ -34,7 +34,9 @@ export function AbandonAttemptButton({ attemptId }: Props) {
         router.refresh()
       } catch (cause) {
         setError(
-          cause instanceof Error ? cause.message : "Unable to abandon this attempt."
+          cause instanceof Error
+            ? cause.message
+            : "Unable to abandon this attempt."
         )
       }
     })
@@ -42,7 +44,9 @@ export function AbandonAttemptButton({ attemptId }: Props) {
 
   return (
     <div className="max-w-xl space-y-2 rounded-md border border-destructive/30 p-3">
-      <p className="text-sm font-medium">Administrative status change: IN PROGRESS → ABANDONED</p>
+      <p className="text-sm font-medium">
+        Administrative status change: IN PROGRESS → ABANDONED
+      </p>
       <label htmlFor={`abandon-reason-${attemptId}`} className="block text-sm">
         Reason for abandoning this empty attempt
       </label>
@@ -55,7 +59,9 @@ export function AbandonAttemptButton({ attemptId }: Props) {
         placeholder="e.g. Learner started the wrong examination; no answers were saved."
         className="w-full rounded-md border bg-background px-3 py-2 text-sm"
       />
-      <p className="text-xs text-muted-foreground">{reason.trim().length}/500 characters · Minimum 5</p>
+      <p className="text-xs text-muted-foreground">
+        {reason.trim().length}/500 characters · Minimum 5
+      </p>
       <button
         type="button"
         onClick={handleAbandon}

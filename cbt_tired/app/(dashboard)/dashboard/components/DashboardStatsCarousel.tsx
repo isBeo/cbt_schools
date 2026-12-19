@@ -62,7 +62,7 @@ export function DashboardStatsCarousel({ stats }: Props) {
           type="button"
           onClick={() => move(-1)}
           aria-label="Scroll to previous statistics"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border bg-background text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border bg-background text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -70,7 +70,7 @@ export function DashboardStatsCarousel({ stats }: Props) {
           type="button"
           onClick={() => move(1)}
           aria-label="Scroll to next statistics"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full border bg-background text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full border bg-background text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -78,7 +78,7 @@ export function DashboardStatsCarousel({ stats }: Props) {
 
       <div
         ref={trackRef}
-        className="flex snap-x snap-mandatory gap-5 overflow-x-auto overscroll-x-contain scroll-smooth pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex snap-x snap-mandatory [scrollbar-width:none] gap-5 overflow-x-auto overscroll-x-contain scroll-smooth pb-3 [&::-webkit-scrollbar]:hidden"
       >
         {stats.map((stat) => (
           <div

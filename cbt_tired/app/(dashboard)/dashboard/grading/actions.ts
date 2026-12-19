@@ -1,4 +1,3 @@
-
 "use server"
 
 import { auth } from "@/auth"
@@ -33,7 +32,9 @@ export async function saveGradingScale(rows: GradingScaleInput[]) {
   }
 
   const normalised = rows.map((row) => ({
-    grade: String(row.grade ?? "").trim().toUpperCase(),
+    grade: String(row.grade ?? "")
+      .trim()
+      .toUpperCase(),
     minPercentage: Number(row.minPercentage),
     maxPercentage: Number(row.maxPercentage),
     remark: String(row.remark ?? "").trim(),
@@ -50,14 +51,10 @@ export async function saveGradingScale(rows: GradingScaleInput[]) {
       row.minPercentage < 0 ||
       row.maxPercentage > 100 ||
       row.minPercentage > row.maxPercentage ||
-      Math.abs(
-        row.minPercentage * 100 -
-          Math.round(row.minPercentage * 100)
-      ) > 0.00001 ||
-      Math.abs(
-        row.maxPercentage * 100 -
-          Math.round(row.maxPercentage * 100)
-      ) > 0.00001
+      Math.abs(row.minPercentage * 100 - Math.round(row.minPercentage * 100)) >
+        0.00001 ||
+      Math.abs(row.maxPercentage * 100 - Math.round(row.maxPercentage * 100)) >
+        0.00001
     ) {
       return {
         success: false,
@@ -87,13 +84,9 @@ export async function saveGradingScale(rows: GradingScaleInput[]) {
   }
 
   for (let index = 1; index < sortedRows.length; index++) {
-    const previousMax = Math.round(
-      sortedRows[index - 1].maxPercentage * 100
-    )
+    const previousMax = Math.round(sortedRows[index - 1].maxPercentage * 100)
 
-    const currentMin = Math.round(
-      sortedRows[index].minPercentage * 100
-    )
+    const currentMin = Math.round(sortedRows[index].minPercentage * 100)
 
     if (currentMin !== previousMax + 1) {
       return {

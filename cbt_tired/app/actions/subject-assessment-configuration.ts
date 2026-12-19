@@ -1,4 +1,3 @@
-
 "use server"
 
 import { auth } from "@/auth"
@@ -45,7 +44,8 @@ export async function updateSubjectObjectiveConfiguration(
   ) {
     return {
       success: false,
-      message: "You are not authorized to change this assessment configuration.",
+      message:
+        "You are not authorized to change this assessment configuration.",
     }
   }
 
@@ -63,12 +63,9 @@ export async function updateSubjectObjectiveConfiguration(
     !Number.isInteger(input.subjectId) ||
     !Number.isInteger(input.sessionId) ||
     !Number.isInteger(input.termId) ||
-    !["CBT", "MANUAL", "NONE", "CUSTOM"].includes(
-      input.objectiveExamMode
-    ) ||
+    !["CBT", "MANUAL", "NONE", "CUSTOM"].includes(input.objectiveExamMode) ||
     typeof input.usesCbtObjective !== "boolean" ||
-    (input.hasTheory !== undefined &&
-      typeof input.hasTheory !== "boolean") ||
+    (input.hasTheory !== undefined && typeof input.hasTheory !== "boolean") ||
     typeof input.confirmChange !== "boolean"
   ) {
     return {
@@ -114,15 +111,13 @@ export async function updateSubjectObjectiveConfiguration(
 
     const activeWeight = input.components
       .filter((component) => component.isActive)
-      .reduce(
-        (total, component) => total + component.weightPercentage,
-        0
-      )
+      .reduce((total, component) => total + component.weightPercentage, 0)
 
     if (Math.abs(activeWeight - 100) > 0.000001) {
       return {
         success: false,
-        message: "The active assessment component weights must total exactly 100%.",
+        message:
+          "The active assessment component weights must total exactly 100%.",
       }
     }
   }
@@ -134,17 +129,16 @@ export async function updateSubjectObjectiveConfiguration(
   ) {
     return {
       success: false,
-      message: "The Objective examination source does not match the selected mode.",
+      message:
+        "The Objective examination source does not match the selected mode.",
     }
   }
 
-  if (
-    input.objectiveExamMode === "NONE" &&
-    input.usesCbtObjective
-  ) {
+  if (input.objectiveExamMode === "NONE" && input.usesCbtObjective) {
     return {
       success: false,
-      message: "An examination without an Objective component cannot use CBT Objective scores.",
+      message:
+        "An examination without an Objective component cannot use CBT Objective scores.",
     }
   }
 
@@ -224,16 +218,16 @@ export async function updateSubjectObjectiveConfiguration(
             },
           })
 
-        const currentMode =
-          existingConfiguration?.objectiveExamMode ?? "MANUAL"
+        const currentMode = existingConfiguration?.objectiveExamMode ?? "MANUAL"
 
+        // Standard modes always include Theory.
+        // The legacy hasTheory field is retained only for CUSTOM compatibility.
         const nextHasTheory =
-          input.hasTheory ??
-          existingConfiguration?.hasTheory ??
-          true
+          input.objectiveExamMode === "CUSTOM"
+            ? (input.hasTheory ?? existingConfiguration?.hasTheory ?? true)
+            : true
 
-        const currentHasTheory =
-          existingConfiguration?.hasTheory ?? true
+        const currentHasTheory = existingConfiguration?.hasTheory ?? true
 
         const components = await tx.assessmentComponent.findMany({
           where: {
@@ -264,22 +258,9 @@ export async function updateSubjectObjectiveConfiguration(
           (component) => component.templateComponent?.code === "Theory"
         )
 
-        if (
-          input.objectiveExamMode !== "CUSTOM" &&
-          (!objective || !theory)
-        ) {
+        if (input.objectiveExamMode !== "CUSTOM" && (!objective || !theory)) {
           throw new Error(
             "Objective and Theory assessment components must exist before changing this setting."
-          )
-        }
-
-        if (
-          input.objectiveExamMode !== "CUSTOM" &&
-          !nextHasTheory &&
-          input.objectiveExamMode === "NONE"
-        ) {
-          throw new Error(
-            "You cannot disable both Objective and Theory examinations. Select CBT or paper-and-pencil Objective when Theory is disabled."
           )
         }
 
@@ -303,8 +284,7 @@ export async function updateSubjectObjectiveConfiguration(
           if (
             nextUsesCbtObjective &&
             !input.components!.some(
-              (setting) =>
-                setting.id === objective?.id && setting.isActive
+              (setting) => setting.id === objective?.id && setting.isActive
             )
           ) {
             throw new Error(
@@ -312,8 +292,8 @@ export async function updateSubjectObjectiveConfiguration(
             )
           }
 
-          const activeWeight = input.components!
-            .filter((setting) => setting.isActive)
+          const activeWeight = input
+            .components!.filter((setting) => setting.isActive)
             .reduce((total, setting) => total + setting.weightPercentage, 0)
 
           if (Math.abs(activeWeight - 100) > 0.000001) {
@@ -324,8 +304,6 @@ export async function updateSubjectObjectiveConfiguration(
 
           updates.push(...input.components!)
         } else {
-          // Standard modes always require both component records.
-          // The CUSTOM mode intentionally permits either to be absent.
           if (!objective || !theory) {
             throw new Error(
               "Objective and Theory assessment components must exist before changing this setting."
@@ -336,28 +314,20 @@ export async function updateSubjectObjectiveConfiguration(
 
           const objectiveEnabled = input.objectiveExamMode !== "NONE"
 
-          const objectiveMaximum = !objectiveEnabled
-            ? 0
-            : nextHasTheory
-              ? 20
-              : 60
-
-          const theoryMaximum = !nextHasTheory
-            ? 0
-            : objectiveEnabled
-              ? 40
-              : 60
+          // Standard allocations are fixed. Theory cannot be disabled.
+          const objectiveMaximum = objectiveEnabled ? 20 : 0
+          const theoryMaximum = objectiveEnabled ? 40 : 60
 
           updates.push(
             {
-              id: objective!.id,
+              id: objective.id,
               isActive: objectiveEnabled,
               maxScore: objectiveMaximum,
               weightPercentage: objectiveMaximum,
             },
             {
-              id: theory!.id,
-              isActive: nextHasTheory,
+              id: theory.id,
+              isActive: true,
               maxScore: theoryMaximum,
               weightPercentage: theoryMaximum,
             }
@@ -378,8 +348,6 @@ export async function updateSubjectObjectiveConfiguration(
           )
         })
 
-        // A missing configuration record must be created even when
-        // all assessment components already have the correct settings.
         const configurationChanged =
           !existingConfiguration ||
           currentMode !== input.objectiveExamMode ||
@@ -414,60 +382,68 @@ export async function updateSubjectObjectiveConfiguration(
         }
 
         // Protect existing scores and examinations.
-        // Legacy ManualExam records only block changes when they
-        // actually contain learner scores.
-        // Existing CBT Objective examinations are allowed when CBT
-        // remains the selected Objective score source.
+        // Legacy ManualExam records are checked only for compatibility.
         for (const setting of changedComponents) {
-          const [
-            manualScores,
-            linkedCbtExams,
-            linkedManualScores,
-          ] = await Promise.all([
-            tx.learnerAssessmentScore.count({
-              where: {
-                schoolId,
-                classId: input.classId,
-                subjectId: input.subjectId,
-                sessionId: input.sessionId,
-                termId: input.termId,
-                assessmentComponentId: setting.id,
-              },
-            }),
-            tx.exam.count({
-              where: {
-                classId: input.classId,
-                subjectId: input.subjectId,
-                assessmentComponentId: setting.id,
-              },
-            }),
-            tx.manualExamScore.count({
-              where: {
-                manualExam: {
-                  is: {
-                    schoolId,
-                    classId: input.classId,
-                    subjectId: input.subjectId,
-                    sessionId: input.sessionId,
-                    termId: input.termId,
-                    assessmentComponentId: setting.id,
+          const [learnerScores, linkedCbtExams, linkedManualScores] =
+            await Promise.all([
+              tx.learnerAssessmentScore.findMany({
+                where: {
+                  schoolId,
+                  classId: input.classId,
+                  subjectId: input.subjectId,
+                  sessionId: input.sessionId,
+                  termId: input.termId,
+                  assessmentComponentId: setting.id,
+                },
+                select: { score: true },
+              }),
+              tx.exam.count({
+                where: {
+                  classId: input.classId,
+                  subjectId: input.subjectId,
+                  assessmentComponentId: setting.id,
+                },
+              }),
+              tx.manualExamScore.findMany({
+                where: {
+                  manualExam: {
+                    is: {
+                      schoolId,
+                      classId: input.classId,
+                      subjectId: input.subjectId,
+                      sessionId: input.sessionId,
+                      termId: input.termId,
+                      assessmentComponentId: setting.id,
+                    },
                   },
                 },
-              },
-            }),
-          ])
+                select: { score: true },
+              }),
+            ])
 
           const preservingCbtObjective =
             setting.id === objective?.id && nextUsesCbtObjective
 
+          const hasInvalidLearnerScore = learnerScores.some(
+            (record) =>
+              !setting.isActive ||
+              Number(record.score) < 0 ||
+              Number(record.score) > setting.maxScore
+          )
+
+          const hasInvalidLegacyScore = linkedManualScores.some(
+            (record) =>
+              !setting.isActive ||
+              Number(record.score) < 0 ||
+              Number(record.score) > setting.maxScore
+          )
+
           if (
-            manualScores > 0 ||
-            linkedManualScores > 0 ||
+            hasInvalidLearnerScore ||
+            hasInvalidLegacyScore ||
             (linkedCbtExams > 0 && !preservingCbtObjective)
           ) {
-            const component = components.find(
-              (item) => item.id === setting.id
-            )
+            const component = components.find((item) => item.id === setting.id)
 
             throw new Error(
               `The "${component?.name ?? "assessment"}" component has existing scores or examinations that conflict with this configuration change. Review those records before proceeding. No records were deleted or changed.`
@@ -475,9 +451,6 @@ export async function updateSubjectObjectiveConfiguration(
           }
         }
 
-        // A source change must also be blocked when incompatible
-        // Objective records exist, even if its marks and weight
-        // remain unchanged.
         const objectiveSourceChanged =
           (existingConfiguration?.usesCbtObjective ?? false) !==
           nextUsesCbtObjective
@@ -485,47 +458,42 @@ export async function updateSubjectObjectiveConfiguration(
         if (
           objective &&
           objectiveSourceChanged &&
-          !changedComponents.some(
-            (component) => component.id === objective.id
-          )
+          !changedComponents.some((component) => component.id === objective.id)
         ) {
-          const [
-            manualScores,
-            linkedCbtExams,
-            linkedManualScores,
-          ] = await Promise.all([
-            tx.learnerAssessmentScore.count({
-              where: {
-                schoolId,
-                classId: input.classId,
-                subjectId: input.subjectId,
-                sessionId: input.sessionId,
-                termId: input.termId,
-                assessmentComponentId: objective.id,
-              },
-            }),
-            tx.exam.count({
-              where: {
-                classId: input.classId,
-                subjectId: input.subjectId,
-                assessmentComponentId: objective.id,
-              },
-            }),
-            tx.manualExamScore.count({
-              where: {
-                manualExam: {
-                  is: {
-                    schoolId,
-                    classId: input.classId,
-                    subjectId: input.subjectId,
-                    sessionId: input.sessionId,
-                    termId: input.termId,
-                    assessmentComponentId: objective.id,
+          const [manualScores, linkedCbtExams, linkedManualScores] =
+            await Promise.all([
+              tx.learnerAssessmentScore.count({
+                where: {
+                  schoolId,
+                  classId: input.classId,
+                  subjectId: input.subjectId,
+                  sessionId: input.sessionId,
+                  termId: input.termId,
+                  assessmentComponentId: objective.id,
+                },
+              }),
+              tx.exam.count({
+                where: {
+                  classId: input.classId,
+                  subjectId: input.subjectId,
+                  assessmentComponentId: objective.id,
+                },
+              }),
+              tx.manualExamScore.count({
+                where: {
+                  manualExam: {
+                    is: {
+                      schoolId,
+                      classId: input.classId,
+                      subjectId: input.subjectId,
+                      sessionId: input.sessionId,
+                      termId: input.termId,
+                      assessmentComponentId: objective.id,
+                    },
                   },
                 },
-              },
-            }),
-          ])
+              }),
+            ])
 
           if (
             manualScores > 0 ||
@@ -576,8 +544,6 @@ export async function updateSubjectObjectiveConfiguration(
           })
         }
 
-        // Assessment configuration changes invalidate every draft for this
-        // class-period so old component allocations cannot be finalized.
         const invalidatedDrafts = await tx.termResult.deleteMany({
           where: {
             schoolId,
@@ -600,7 +566,7 @@ export async function updateSubjectObjectiveConfiguration(
             description:
               `${subject.name} in ${schoolClass.name}: assessment configuration changed from ` +
               `${MODE_LABELS[currentMode]} to ${MODE_LABELS[input.objectiveExamMode]}. ` +
-              `Theory examination: ${nextHasTheory ? "Enabled" : "Disabled"}.`,
+              `Theory examination: ${input.objectiveExamMode === "CUSTOM" ? (nextHasTheory ? "Enabled" : "Disabled") : "Required"}.`,
             metadata: {
               classId: input.classId,
               subjectId: input.subjectId,

@@ -1,4 +1,3 @@
-
 "use server"
 
 import { auth } from "@/auth"
@@ -44,9 +43,7 @@ export async function createManualExam(formData: FormData) {
   const classId = Number(formData.get("classId"))
   const subjectId = Number(formData.get("subjectId"))
   const totalMarks = Number(formData.get("totalMarks"))
-  const assessmentComponentId = Number(
-    formData.get("assessmentComponentId")
-  )
+  const assessmentComponentId = Number(formData.get("assessmentComponentId"))
 
   if (!title) {
     return {
@@ -74,10 +71,7 @@ export async function createManualExam(formData: FormData) {
     }
   }
 
-  if (
-    !Number.isInteger(assessmentComponentId) ||
-    assessmentComponentId <= 0
-  ) {
+  if (!Number.isInteger(assessmentComponentId) || assessmentComponentId <= 0) {
     return {
       success: false,
       message: "Select a valid assessment component.",
@@ -179,24 +173,23 @@ export async function createManualExam(formData: FormData) {
 
     // Validate the assessment component against the selected class,
     // subject, school, current session and current term.
-    const assessmentComponent =
-      await prisma.assessmentComponent.findFirst({
-        where: {
-          id: assessmentComponentId,
-          schoolId,
-          classId,
-          subjectId,
-          sessionId: activeSession.id,
-          termId: activeTerm.id,
-          isActive: true,
-        },
-        select: {
-          id: true,
-          name: true,
-          maxScore: true,
-          weightPercentage: true,
-        },
-      })
+    const assessmentComponent = await prisma.assessmentComponent.findFirst({
+      where: {
+        id: assessmentComponentId,
+        schoolId,
+        classId,
+        subjectId,
+        sessionId: activeSession.id,
+        termId: activeTerm.id,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        maxScore: true,
+        weightPercentage: true,
+      },
+    })
 
     if (!assessmentComponent) {
       return {
@@ -232,8 +225,7 @@ export async function createManualExam(formData: FormData) {
           Number(cbtUsage._sum.totalMarks ?? 0) +
           Number(manualUsage._sum.totalMarks ?? 0)
 
-        const remainingMarks =
-          Number(assessmentComponent.maxScore) - usedMarks
+        const remainingMarks = Number(assessmentComponent.maxScore) - usedMarks
 
         if (totalMarks > remainingMarks) {
           throw new Error(
@@ -659,8 +651,6 @@ export async function saveManualExamScores(
   }
 }
 
-
-
 export async function finalizeManualExam(manualExamId: number) {
   const session = await auth()
 
@@ -732,9 +722,7 @@ export async function finalizeManualExam(manualExamId: number) {
           })
 
           if (!assignment) {
-            throw new Error(
-              "You are not assigned to this class and subject."
-            )
+            throw new Error("You are not assigned to this class and subject.")
           }
         }
 

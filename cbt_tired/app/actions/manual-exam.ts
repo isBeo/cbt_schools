@@ -1,11 +1,9 @@
-
 "use server"
 
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { revalidatePath } from "next/cache"
 import { Prisma } from "@/lib/generated/prisma/client"
-
 
 export async function createManualExam(formData: FormData) {
   const session = await auth()
@@ -42,9 +40,7 @@ export async function createManualExam(formData: FormData) {
   const classId = Number(formData.get("classId"))
   const subjectId = Number(formData.get("subjectId"))
   const totalMarks = Number(formData.get("totalMarks"))
-  const assessmentComponentId = Number(
-    formData.get("assessmentComponentId")
-  )
+  const assessmentComponentId = Number(formData.get("assessmentComponentId"))
 
   if (!title) {
     return { success: false, message: "Enter an examination title." }
@@ -69,10 +65,7 @@ export async function createManualExam(formData: FormData) {
     }
   }
 
-  if (
-    !Number.isInteger(assessmentComponentId) ||
-    assessmentComponentId <= 0
-  ) {
+  if (!Number.isInteger(assessmentComponentId) || assessmentComponentId <= 0) {
     return {
       success: false,
       message: "Select a valid assessment component.",
@@ -112,8 +105,7 @@ export async function createManualExam(formData: FormData) {
       if (!assignment) {
         return {
           success: false,
-          message:
-            "You are not assigned to teach this subject in this class.",
+          message: "You are not assigned to teach this subject in this class.",
         }
       }
     }
@@ -148,27 +140,26 @@ export async function createManualExam(formData: FormData) {
       }
     }
 
-    const assessmentComponent =
-      await prisma.assessmentComponent.findFirst({
-        where: {
-          id: assessmentComponentId,
-          schoolId,
-          classId,
-          subjectId,
-          sessionId: activeSession.id,
-          termId: activeTerm.id,
-          isActive: true,
+    const assessmentComponent = await prisma.assessmentComponent.findFirst({
+      where: {
+        id: assessmentComponentId,
+        schoolId,
+        classId,
+        subjectId,
+        sessionId: activeSession.id,
+        termId: activeTerm.id,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        maxScore: true,
+        weightPercentage: true,
+        templateComponent: {
+          select: { code: true },
         },
-        select: {
-          id: true,
-          name: true,
-          maxScore: true,
-          weightPercentage: true,
-          templateComponent: {
-            select: { code: true },
-          },
-        },
-      })
+      },
+    })
 
     if (!assessmentComponent) {
       return {
@@ -178,13 +169,10 @@ export async function createManualExam(formData: FormData) {
       }
     }
 
-    const isObjective =
-      assessmentComponent.templateComponent?.code === "Obj"
+    const isObjective = assessmentComponent.templateComponent?.code === "Obj"
 
     const componentMaxScore = Number(assessmentComponent.maxScore)
-    const componentWeight = Number(
-      assessmentComponent.weightPercentage
-    )
+    const componentWeight = Number(assessmentComponent.weightPercentage)
 
     if (totalMarks > componentMaxScore) {
       return {
@@ -215,8 +203,7 @@ export async function createManualExam(formData: FormData) {
 
       const manualObjectiveAllowed =
         mode === "MANUAL" ||
-        (mode === "CUSTOM" &&
-          configuration?.usesCbtObjective === false)
+        (mode === "CUSTOM" && configuration?.usesCbtObjective === false)
 
       if (!manualObjectiveAllowed) {
         return {
@@ -253,21 +240,20 @@ export async function createManualExam(formData: FormData) {
       async (tx: Prisma.TransactionClient) => {
         if (isObjective) {
           // Objective must be either one CBT exam OR one manual exam.
-          const [existingCbtExam, existingManualExam] =
-            await Promise.all([
-              tx.exam.findFirst({
-                where: {
-                  assessmentComponentId: assessmentComponent.id,
-                },
-                select: { id: true },
-              }),
-              tx.manualExam.findFirst({
-                where: {
-                  assessmentComponentId: assessmentComponent.id,
-                },
-                select: { id: true },
-              }),
-            ])
+          const [existingCbtExam, existingManualExam] = await Promise.all([
+            tx.exam.findFirst({
+              where: {
+                assessmentComponentId: assessmentComponent.id,
+              },
+              select: { id: true },
+            }),
+            tx.manualExam.findFirst({
+              where: {
+                assessmentComponentId: assessmentComponent.id,
+              },
+              select: { id: true },
+            }),
+          ])
 
           if (existingCbtExam) {
             throw new Error(
@@ -380,7 +366,6 @@ export async function createManualExam(formData: FormData) {
     }
   }
 }
-
 
 export async function getManualExamForScoreEntry(manualExamId: number) {
   const session = await auth()
@@ -583,9 +568,7 @@ export async function saveManualExamScores(
         }
 
         if (exam.status !== "DRAFT") {
-          throw new Error(
-            "This examination is finalized and cannot be edited."
-          )
+          throw new Error("This examination is finalized and cannot be edited.")
         }
 
         if (
@@ -673,12 +656,10 @@ export async function saveManualExamScores(
             metadata: {
               manualExamId,
               submittedStudents: scores.length,
-              enteredScores: scores.filter(
-                (entry) => entry.score !== null
-              ).length,
-              clearedScores: scores.filter(
-                (entry) => entry.score === null
-              ).length,
+              enteredScores: scores.filter((entry) => entry.score !== null)
+                .length,
+              clearedScores: scores.filter((entry) => entry.score === null)
+                .length,
             },
           },
         })
@@ -763,9 +744,7 @@ export async function finalizeManualExam(manualExamId: number) {
         }
 
         if (exam.status !== "DRAFT") {
-          throw new Error(
-            "This examination has already been finalized."
-          )
+          throw new Error("This examination has already been finalized.")
         }
 
         if (role === "TEACHER") {
@@ -778,9 +757,7 @@ export async function finalizeManualExam(manualExamId: number) {
           })
 
           if (!assignment) {
-            throw new Error(
-              "You are not assigned to this class and subject."
-            )
+            throw new Error("You are not assigned to this class and subject.")
           }
         }
 

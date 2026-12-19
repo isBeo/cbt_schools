@@ -7,7 +7,6 @@ import {
   type ExamActivityPoint,
 } from "./components/ExamActivityChart"
 
-
 export default async function Dashboard() {
   const session = await auth()
 

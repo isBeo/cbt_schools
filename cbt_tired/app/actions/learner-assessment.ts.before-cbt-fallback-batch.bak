@@ -1,0 +1,178 @@
+type SaveLearnerAssessmentScoresInput = {
+  studentId: number
+  scores: {
+    assessmentComponentId: number
+    score: number | null
+    manualObjectiveFallback?: boolean
+  }[]
+}
+
+
+
+
+async function validateComponentConfiguration(
+  tx: Prisma.TransactionClient,
+  {
+    schoolId,
+    studentId,
+    component,
+    manualObjectiveFallback = false,
+  }: {
+    schoolId: number
+    studentId: number
+    component: AssessmentComponentScope
+    manualObjectiveFallback?: boolean
+  }
+) {
+  const code = component.templateComponent?.code
+
+  if (code !== "Obj" && code !== "Theory") {
+    if (manualObjectiveFallback) {
+      throw new Error("Manual CBT fallback is only allowed for Objective.")
+    }
+    return
+  }
+
+  const configuration =
+    await tx.subjectAssessmentConfiguration.findUnique({
+      where: {
+        schoolId_classId_subjectId_sessionId_termId: {
+          schoolId,
+          classId: component.classId,
+          subjectId: component.subjectId,
+          sessionId: component.sessionId,
+          termId: component.termId,
+        },
+      },
+      select: {
+        objectiveExamMode: true,
+        usesCbtObjective: true,
+        hasTheory: true,
+      },
+    })
+
+  const mode: ObjectiveExamMode =
+    configuration?.objectiveExamMode ?? "MANUAL"
+
+  const hasTheory = configuration?.hasTheory ?? true
+  const usesCbtObjective = configuration?.usesCbtObjective ?? false
+
+  const maximumScore = Number(component.maxScore)
+  const weightPercentage = Number(component.weightPercentage)
+
+  const objectiveUsesCbt =
+    code === "Obj" &&
+    (mode === "CBT" || (mode === "CUSTOM" && usesCbtObjective))
+
+  if (manualObjectiveFallback && !objectiveUsesCbt) {
+    throw new Error(
+      "Manual fallback is only allowed for an Objective component configured for CBT."
+    )
+  }
+
+  // Custom assessments retain their own component allocations.
+  if (mode === "CUSTOM") {
+    if (code === "Obj" && usesCbtObjective) {
+      if (!manualObjectiveFallback) {
+        throw new Error(
+          "Enable manual Objective fallback for this learner before entering a score."
+        )
+      }
+    }
+
+    if (manualObjectiveFallback) {
+      const submittedResult = await tx.examAttempt.findFirst({
+        where: {
+          studentId,
+          submittedAt: { not: null },
+          status: { in: ["SUBMITTED", "GRADED"] },
+          result: { isNot: null },
+          exam: {
+            assessmentComponentId: component.id,
+          },
+        },
+        select: { id: true },
+      })
+
+      if (submittedResult) {
+        throw new Error(
+          "This learner already has a submitted CBT Objective result. Manual fallback is not allowed."
+        )
+      }
+    }
+
+    return
+  }
+
+  if (mode === "NONE" && !hasTheory) {
+    throw new Error(
+      "Invalid assessment configuration. At least one of Objective or Theory must be available."
+    )
+  }
+
+  if (code === "Obj") {
+    if (mode === "NONE") {
+      throw new Error(
+        "Objective examination is disabled for this subject. Objective scores cannot be entered."
+      )
+    }
+
+    const expectedMaximum = hasTheory ? 20 : 60
+    const expectedWeight = hasTheory ? 20 : 60
+
+    if (
+      maximumScore !== expectedMaximum ||
+      weightPercentage !== expectedWeight
+    ) {
+      throw new Error(
+        `Objective configuration is inconsistent. Objective must be allocated ${expectedMaximum} marks and ${expectedWeight}%. Save the assessment configuration again before entering scores.`
+      )
+    }
+
+    if (mode === "CBT" && !manualObjectiveFallback) {
+      throw new Error(
+        "Enable manual Objective fallback for this learner before entering a score."
+      )
+    }
+
+    // Never combine a submitted CBT result with a manual score.
+    const submittedResult = await tx.examAttempt.findFirst({
+      where: {
+        studentId,
+        submittedAt: { not: null },
+        status: { in: ["SUBMITTED", "GRADED"] },
+        result: { isNot: null },
+        exam: {
+          assessmentComponentId: component.id,
+        },
+      },
+      select: { id: true },
+    })
+
+    if (submittedResult) {
+      throw new Error(
+        "This learner already has a submitted CBT Objective result. A manual Objective score cannot be saved or cleared."
+      )
+    }
+  }
+
+  if (code === "Theory") {
+    if (!hasTheory) {
+      throw new Error(
+        "Theory examination is disabled for this subject. Theory scores cannot be entered."
+      )
+    }
+
+    const expectedMaximum = mode === "NONE" ? 60 : 40
+    const expectedWeight = mode === "NONE" ? 60 : 40
+
+    if (
+      maximumScore !== expectedMaximum ||
+      weightPercentage !== expectedWeight
+    ) {
+      throw new Error(
+        `Theory configuration is inconsistent. Theory must be allocated ${expectedMaximum} marks and ${expectedWeight}%. Save the assessment configuration again before entering scores.`
+      )
+    }
+  }
+}

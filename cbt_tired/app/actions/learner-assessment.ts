@@ -1,4 +1,3 @@
-
 "use server"
 
 import type { Session } from "next-auth"
@@ -65,53 +64,101 @@ async function validateComponentConfiguration(
     schoolId,
     studentId,
     component,
+    manualObjectiveFallback = false,
   }: {
     schoolId: number
     studentId: number
     component: AssessmentComponentScope
+    manualObjectiveFallback?: boolean
   }
 ) {
   const code = component.templateComponent?.code
 
   if (code !== "Obj" && code !== "Theory") {
+    if (manualObjectiveFallback) {
+      throw new Error(
+        "Manual Objective fallback can only be used for the Objective component."
+      )
+    }
     return
   }
 
-  const configuration =
-    await tx.subjectAssessmentConfiguration.findUnique({
-      where: {
-        schoolId_classId_subjectId_sessionId_termId: {
-          schoolId,
-          classId: component.classId,
-          subjectId: component.subjectId,
-          sessionId: component.sessionId,
-          termId: component.termId,
-        },
-      },
-      select: {
-        objectiveExamMode: true,
-        usesCbtObjective: true,
-        hasTheory: true,
-      },
-    })
+  if (manualObjectiveFallback && code !== "Obj") {
+    throw new Error(
+      "Manual Objective fallback can only be used for the Objective component."
+    )
+  }
 
-  const mode: ObjectiveExamMode =
-    configuration?.objectiveExamMode ?? "MANUAL"
+  const configuration = await tx.subjectAssessmentConfiguration.findUnique({
+    where: {
+      schoolId_classId_subjectId_sessionId_termId: {
+        schoolId,
+        classId: component.classId,
+        subjectId: component.subjectId,
+        sessionId: component.sessionId,
+        termId: component.termId,
+      },
+    },
+    select: {
+      objectiveExamMode: true,
+      usesCbtObjective: true,
+      hasTheory: true,
+    },
+  })
+
+  const mode: ObjectiveExamMode = configuration?.objectiveExamMode ?? "MANUAL"
 
   const hasTheory = configuration?.hasTheory ?? true
-  const usesCbtObjective =
-    configuration?.usesCbtObjective ?? false
+  const usesCbtObjective = configuration?.usesCbtObjective ?? false
 
   const maximumScore = Number(component.maxScore)
   const weightPercentage = Number(component.weightPercentage)
+
+  // A fallback is valid only for a CBT-backed Objective component and
+  // only when this learner has no submitted CBT result for this component.
+  if (manualObjectiveFallback) {
+    const fallbackAllowed =
+      mode === "CBT" || (mode === "CUSTOM" && usesCbtObjective)
+
+    if (code !== "Obj" || !fallbackAllowed) {
+      throw new Error(
+        "Manual Objective fallback is only available when this subject uses CBT Objective."
+      )
+    }
+  }
 
   // Custom assessments define their own marks and weights. Do not apply
   // the standard 20/20, 40/40 or 60/60 Objective/Theory allocations.
   if (mode === "CUSTOM") {
     if (code === "Obj" && usesCbtObjective) {
-      throw new Error(
-        "Manual Objective entry is disabled. This custom assessment uses submitted CBT Objective results."
-      )
+      if (!manualObjectiveFallback) {
+        throw new Error(
+          "Manual Objective entry is available only as a fallback when this learner has no submitted CBT Objective result."
+        )
+      }
+
+      const submittedCbtResult = await tx.examAttempt.findFirst({
+        where: {
+          studentId,
+          submittedAt: { not: null },
+          status: { in: ["SUBMITTED", "GRADED"] },
+          exam: {
+            assessmentComponentId: component.id,
+          },
+          result: {
+            isNot: null,
+          },
+        },
+        select: {
+          id: true,
+        },
+      })
+
+      if (submittedCbtResult) {
+        throw new Error(
+          "This learner already has a submitted CBT Objective result. The CBT result takes priority over manual fallback."
+        )
+      }
     }
 
     return
@@ -144,17 +191,25 @@ async function validateComponentConfiguration(
 
     const objectiveUsesCbt = mode === "CBT"
 
-    if (objectiveUsesCbt) {
+    if (objectiveUsesCbt && !manualObjectiveFallback) {
       throw new Error(
-        "Manual Objective entry is disabled. This subject uses CBT Objective examination, so the score must come from submitted CBT results."
+        "Manual Objective entry is available only as a fallback when this learner has no submitted CBT Objective result."
       )
     }
 
-    // Prevent a learner's submitted CBT result from being combined
-    // with a manually entered Objective score.
-    const cbtResult = await tx.examAttempt.findFirst({
+    if (!objectiveUsesCbt && manualObjectiveFallback) {
+      throw new Error(
+        "Manual Objective fallback is only available for CBT Objective subjects."
+      )
+    }
+
+    // A submitted CBT result always takes priority. Never combine it with
+    // a manual Objective score, even if a fallback flag was supplied.
+    const submittedCbtResult = await tx.examAttempt.findFirst({
       where: {
         studentId,
+        submittedAt: { not: null },
+        status: { in: ["SUBMITTED", "GRADED"] },
         exam: {
           assessmentComponentId: component.id,
         },
@@ -167,9 +222,9 @@ async function validateComponentConfiguration(
       },
     })
 
-    if (cbtResult) {
+    if (submittedCbtResult) {
       throw new Error(
-        "This learner already has a submitted CBT Objective result. A manual Objective score cannot be saved or cleared."
+        "This learner already has a submitted CBT Objective result. The CBT result takes priority over manual fallback."
       )
     }
   }
@@ -311,9 +366,7 @@ async function validateLearner(
   })
 
   if (!learner) {
-    throw new Error(
-      "The selected learner does not belong to this class."
-    )
+    throw new Error("The selected learner does not belong to this class.")
   }
 
   return learner
@@ -444,10 +497,7 @@ export async function saveLearnerAssessmentScore(
     }
   }
 
-  if (
-    account.role !== "SCHOOL_ADMIN" &&
-    account.role !== "TEACHER"
-  ) {
+  if (account.role !== "SCHOOL_ADMIN" && account.role !== "TEACHER") {
     return {
       success: false,
       message: "You are not authorized to enter assessment scores.",
@@ -461,14 +511,10 @@ export async function saveLearnerAssessmentScore(
     input.studentId <= 0 ||
     !Number.isInteger(input.assessmentComponentId) ||
     input.assessmentComponentId <= 0 ||
-    (
-      input.score !== null &&
-      (
-        typeof input.score !== "number" ||
+    (input.score !== null &&
+      (typeof input.score !== "number" ||
         !Number.isFinite(input.score) ||
-        input.score < 0
-      )
-    )
+        input.score < 0))
   ) {
     return {
       success: false,
@@ -481,39 +527,38 @@ export async function saveLearnerAssessmentScore(
   try {
     await prisma.$transaction(
       async (tx: Prisma.TransactionClient) => {
-        const component =
-          await tx.assessmentComponent.findFirst({
-            where: {
-              id: assessmentComponentId,
-              schoolId: account.schoolId,
-              isActive: true,
-              class: {
-                is: {
-                  schoolId: account.schoolId,
-                },
-              },
-              subject: {
-                is: {
-                  schoolId: account.schoolId,
-                },
+        const component = await tx.assessmentComponent.findFirst({
+          where: {
+            id: assessmentComponentId,
+            schoolId: account.schoolId,
+            isActive: true,
+            class: {
+              is: {
+                schoolId: account.schoolId,
               },
             },
-            select: {
-              id: true,
-              name: true,
-              maxScore: true,
-              weightPercentage: true,
-              classId: true,
-              subjectId: true,
-              sessionId: true,
-              termId: true,
-              templateComponent: {
-                select: {
-                  code: true,
-                },
+            subject: {
+              is: {
+                schoolId: account.schoolId,
               },
             },
-          })
+          },
+          select: {
+            id: true,
+            name: true,
+            maxScore: true,
+            weightPercentage: true,
+            classId: true,
+            subjectId: true,
+            sessionId: true,
+            termId: true,
+            templateComponent: {
+              select: {
+                code: true,
+              },
+            },
+          },
+        })
 
         if (!component) {
           throw new Error(
@@ -591,8 +636,7 @@ export async function saveLearnerAssessmentScore(
       {
         maxWait: 15000,
         timeout: 30000,
-        isolationLevel:
-          Prisma.TransactionIsolationLevel.Serializable,
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       }
     )
 
@@ -606,10 +650,7 @@ export async function saveLearnerAssessmentScore(
           : "Assessment score saved successfully.",
     }
   } catch (error) {
-    console.error(
-      "Save learner assessment score error:",
-      error
-    )
+    console.error("Save learner assessment score error:", error)
 
     return {
       success: false,
@@ -626,6 +667,7 @@ type SaveLearnerAssessmentScoresInput = {
   scores: {
     assessmentComponentId: number
     score: number | null
+    manualObjectiveFallback?: boolean
   }[]
 }
 
@@ -642,10 +684,7 @@ export async function saveLearnerAssessmentScores(
     }
   }
 
-  if (
-    account.role !== "SCHOOL_ADMIN" &&
-    account.role !== "TEACHER"
-  ) {
+  if (account.role !== "SCHOOL_ADMIN" && account.role !== "TEACHER") {
     return {
       success: false,
       message: "You are not authorized to enter assessment scores.",
@@ -666,26 +705,20 @@ export async function saveLearnerAssessmentScores(
     }
   }
 
-  const componentIds = input.scores.map(
-    (item) => item?.assessmentComponentId
-  )
+  const componentIds = input.scores.map((item) => item?.assessmentComponentId)
 
   if (
-    componentIds.some(
-      (id) => !Number.isInteger(id) || id <= 0
-    ) ||
+    componentIds.some((id) => !Number.isInteger(id) || id <= 0) ||
     new Set(componentIds).size !== componentIds.length ||
     input.scores.some(
       (item) =>
         !item ||
-        (
-          item.score !== null &&
-          (
-            typeof item.score !== "number" ||
+        (item.manualObjectiveFallback !== undefined &&
+          typeof item.manualObjectiveFallback !== "boolean") ||
+        (item.score !== null &&
+          (typeof item.score !== "number" ||
             !Number.isFinite(item.score) ||
-            item.score < 0
-          )
-        )
+            item.score < 0))
     )
   ) {
     return {
@@ -697,18 +730,17 @@ export async function saveLearnerAssessmentScores(
   try {
     await prisma.$transaction(
       async (tx: Prisma.TransactionClient) => {
-        let batchScope:
-          | {
-              classId: number
-              subjectId: number
-              sessionId: number
-              termId: number
-            }
-          | null = null
+        let batchScope: {
+          classId: number
+          subjectId: number
+          sessionId: number
+          termId: number
+        } | null = null
 
         const validatedItems: {
           component: AssessmentComponentScope
           score: number | null
+          manualObjectiveFallback: boolean
           learner: {
             id: number
             firstName: string
@@ -720,39 +752,38 @@ export async function saveLearnerAssessmentScores(
         // A failure at any point rolls back the complete transaction.
 
         for (const item of input.scores) {
-          const component =
-            await tx.assessmentComponent.findFirst({
-              where: {
-                id: item.assessmentComponentId,
-                schoolId: account.schoolId,
-                isActive: true,
-                class: {
-                  is: {
-                    schoolId: account.schoolId,
-                  },
-                },
-                subject: {
-                  is: {
-                    schoolId: account.schoolId,
-                  },
+          const component = await tx.assessmentComponent.findFirst({
+            where: {
+              id: item.assessmentComponentId,
+              schoolId: account.schoolId,
+              isActive: true,
+              class: {
+                is: {
+                  schoolId: account.schoolId,
                 },
               },
-              select: {
-                id: true,
-                name: true,
-                maxScore: true,
-                weightPercentage: true,
-                classId: true,
-                subjectId: true,
-                sessionId: true,
-                termId: true,
-                templateComponent: {
-                  select: {
-                    code: true,
-                  },
+              subject: {
+                is: {
+                  schoolId: account.schoolId,
                 },
               },
-            })
+            },
+            select: {
+              id: true,
+              name: true,
+              maxScore: true,
+              weightPercentage: true,
+              classId: true,
+              subjectId: true,
+              sessionId: true,
+              termId: true,
+              templateComponent: {
+                select: {
+                  code: true,
+                },
+              },
+            },
+          })
 
           if (!component) {
             throw new Error(
@@ -780,10 +811,7 @@ export async function saveLearnerAssessmentScores(
 
           const maximumScore = Number(component.maxScore)
 
-          if (
-            item.score !== null &&
-            item.score > maximumScore
-          ) {
+          if (item.score !== null && item.score > maximumScore) {
             throw new Error(
               `${component.name}: maximum score is ${maximumScore}.`
             )
@@ -814,11 +842,13 @@ export async function saveLearnerAssessmentScores(
             schoolId: account.schoolId,
             studentId: input.studentId,
             component,
+            manualObjectiveFallback: item.manualObjectiveFallback === true,
           })
 
           validatedItems.push({
             component,
             score: item.score,
+            manualObjectiveFallback: item.manualObjectiveFallback === true,
             learner,
           })
         }
@@ -827,6 +857,8 @@ export async function saveLearnerAssessmentScores(
         // Now write all scores and audit records in this transaction.
 
         for (const item of validatedItems) {
+          // The fallback flag has already been validated above. The score
+          // itself is stored in the same LearnerAssessmentScore record.
           await saveScoreRecord(tx, {
             schoolId: account.schoolId,
             userId: account.userId,
@@ -841,8 +873,7 @@ export async function saveLearnerAssessmentScores(
             actorName: account.actorName,
             role: account.role,
             studentId: input.studentId,
-            learnerName:
-              `${item.learner.firstName} ${item.learner.lastName}`,
+            learnerName: `${item.learner.firstName} ${item.learner.lastName}`,
             component: item.component,
             score: item.score,
             batchSave: true,
@@ -866,8 +897,7 @@ export async function saveLearnerAssessmentScores(
       {
         maxWait: 15000,
         timeout: 30000,
-        isolationLevel:
-          Prisma.TransactionIsolationLevel.Serializable,
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
       }
     )
 
@@ -878,10 +908,7 @@ export async function saveLearnerAssessmentScores(
       message: "All changed assessment scores were saved successfully.",
     }
   } catch (error) {
-    console.error(
-      "Save learner assessment scores error:",
-      error
-    )
+    console.error("Save learner assessment scores error:", error)
 
     return {
       success: false,
@@ -923,30 +950,27 @@ export async function setManualObjectiveApproval(
   }
 
   try {
-    const component =
-      await prisma.assessmentComponent.findFirst({
-        where: {
-          id: assessmentComponentId,
-          schoolId: account.schoolId,
-          isActive: true,
-          templateComponent: {
-            is: {
-              code: "Obj",
-            },
+    const component = await prisma.assessmentComponent.findFirst({
+      where: {
+        id: assessmentComponentId,
+        schoolId: account.schoolId,
+        isActive: true,
+        templateComponent: {
+          is: {
+            code: "Obj",
           },
         },
-        select: {
-          id: true,
-          name: true,
-          classId: true,
-          subjectId: true,
-        },
-      })
+      },
+      select: {
+        id: true,
+        name: true,
+        classId: true,
+        subjectId: true,
+      },
+    })
 
     if (!component) {
-      throw new Error(
-        "Active Objective assessment component not found."
-      )
+      throw new Error("Active Objective assessment component not found.")
     }
 
     await prisma.$transaction(
@@ -969,8 +993,7 @@ export async function setManualObjectiveApproval(
             action: "UPDATE",
             entity: "ASSESSMENT_COMPONENT",
             entityId: String(component.id),
-            description:
-              `${approved ? "Approved" : "Revoked"} manual Objective entry for ${component.name}.`,
+            description: `${approved ? "Approved" : "Revoked"} manual Objective entry for ${component.name}.`,
             metadata: {
               assessmentComponentId: component.id,
               componentName: component.name,
@@ -999,10 +1022,7 @@ export async function setManualObjectiveApproval(
         : "Manual Objective approval setting revoked.",
     }
   } catch (error) {
-    console.error(
-      "Manual Objective approval error:",
-      error
-    )
+    console.error("Manual Objective approval error:", error)
 
     return {
       success: false,
@@ -1013,7 +1033,6 @@ export async function setManualObjectiveApproval(
     }
   }
 }
-
 
 type SaveSubjectAssessmentScoresInput = {
   classId: number
@@ -1040,7 +1059,10 @@ export async function saveSubjectAssessmentScores(
   }
 
   if (account.role !== "SCHOOL_ADMIN" && account.role !== "TEACHER") {
-    return { success: false, message: "You are not authorized to enter assessment scores." }
+    return {
+      success: false,
+      message: "You are not authorized to enter assessment scores.",
+    }
   }
 
   if (
@@ -1062,23 +1084,23 @@ export async function saveSubjectAssessmentScores(
 
   if (
     new Set(keys).size !== keys.length ||
-    input.scores.some((item) =>
-      !item ||
-      !Number.isInteger(item.studentId) ||
-      item.studentId <= 0 ||
-      !Number.isInteger(item.assessmentComponentId) ||
-      item.assessmentComponentId <= 0 ||
-      (
-        item.score !== null &&
-        (
-          typeof item.score !== "number" ||
-          !Number.isFinite(item.score) ||
-          item.score < 0
-        )
-      )
+    input.scores.some(
+      (item) =>
+        !item ||
+        !Number.isInteger(item.studentId) ||
+        item.studentId <= 0 ||
+        !Number.isInteger(item.assessmentComponentId) ||
+        item.assessmentComponentId <= 0 ||
+        (item.score !== null &&
+          (typeof item.score !== "number" ||
+            !Number.isFinite(item.score) ||
+            item.score < 0))
     )
   ) {
-    return { success: false, message: "One or more submitted score cells are invalid." }
+    return {
+      success: false,
+      message: "One or more submitted score cells are invalid.",
+    }
   }
 
   try {
@@ -1096,7 +1118,9 @@ export async function saveSubjectAssessmentScores(
         ])
 
         if (!schoolClass || !subject) {
-          throw new Error("The selected class or subject does not belong to your school.")
+          throw new Error(
+            "The selected class or subject does not belong to your school."
+          )
         }
 
         await validateTeacherAssignment(tx, {
@@ -1113,17 +1137,28 @@ export async function saveSubjectAssessmentScores(
             schoolId: account.schoolId,
             classId: input.classId,
             isArchived: false,
-            id: { in: [...new Set(input.scores.map((item) => item.studentId))] },
+            id: {
+              in: [...new Set(input.scores.map((item) => item.studentId))],
+            },
           },
           select: { id: true, firstName: true, lastName: true },
         })
-        const learnerMap = new Map(learners.map((learner) => [learner.id, learner]))
+        const learnerMap = new Map(
+          learners.map((learner) => [learner.id, learner])
+        )
 
-        if (learnerMap.size !== new Set(input.scores.map((item) => item.studentId)).size) {
-          throw new Error("A learner is inactive or does not belong to the selected class.")
+        if (
+          learnerMap.size !==
+          new Set(input.scores.map((item) => item.studentId)).size
+        ) {
+          throw new Error(
+            "A learner is inactive or does not belong to the selected class."
+          )
         }
 
-        const componentIds = [...new Set(input.scores.map((item) => item.assessmentComponentId))]
+        const componentIds = [
+          ...new Set(input.scores.map((item) => item.assessmentComponentId)),
+        ]
         const components = await tx.assessmentComponent.findMany({
           where: {
             id: { in: componentIds },
@@ -1146,21 +1181,28 @@ export async function saveSubjectAssessmentScores(
             templateComponent: { select: { code: true } },
           },
         })
-        const componentMap = new Map(components.map((component) => [component.id, component]))
+        const componentMap = new Map(
+          components.map((component) => [component.id, component])
+        )
 
         if (componentMap.size !== componentIds.length) {
-          throw new Error("A component is inactive or is not configured for this class and subject.")
+          throw new Error(
+            "A component is inactive or is not configured for this class and subject."
+          )
         }
 
         const first = components[0]
-        if (!first) throw new Error("No active assessment components were selected.")
+        if (!first)
+          throw new Error("No active assessment components were selected.")
 
         for (const component of components) {
           if (
             component.sessionId !== first.sessionId ||
             component.termId !== first.termId
           ) {
-            throw new Error("All score cells must belong to the same academic period.")
+            throw new Error(
+              "All score cells must belong to the same academic period."
+            )
           }
         }
 
@@ -1175,11 +1217,15 @@ export async function saveSubjectAssessmentScores(
           const component = componentMap.get(item.assessmentComponentId)
           const learner = learnerMap.get(item.studentId)
           if (!component || !learner) {
-            throw new Error("A submitted score cell is outside the selected subject.")
+            throw new Error(
+              "A submitted score cell is outside the selected subject."
+            )
           }
 
           if (item.score !== null && item.score > Number(component.maxScore)) {
-            throw new Error(`${learner.firstName} ${learner.lastName} — ${component.name}: maximum score is ${Number(component.maxScore)}.`)
+            throw new Error(
+              `${learner.firstName} ${learner.lastName} ÔÇö ${component.name}: maximum score is ${Number(component.maxScore)}.`
+            )
           }
 
           await validateComponentConfiguration(tx, {
@@ -1240,7 +1286,10 @@ export async function saveSubjectAssessmentScores(
     console.error("Save subject assessment scores error:", error)
     return {
       success: false,
-      message: error instanceof Error ? error.message : "Unable to save subject scores.",
+      message:
+        error instanceof Error
+          ? error.message
+          : "Unable to save subject scores.",
     }
   }
 }

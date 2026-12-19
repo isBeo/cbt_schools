@@ -1,4 +1,3 @@
-
 "use server"
 
 import { Prisma } from "@/lib/generated/prisma/client"
@@ -23,11 +22,7 @@ async function getAuthorizedExam(examId: number) {
 
   const { id, role, schoolId } = session.user
 
-  if (
-    role !== "SUPER_ADMIN" &&
-    role !== "SCHOOL_ADMIN" &&
-    role !== "TEACHER"
-  ) {
+  if (role !== "SUPER_ADMIN" && role !== "SCHOOL_ADMIN" && role !== "TEACHER") {
     throw new Error("You are not authorized to manage exams.")
   }
 
@@ -203,26 +198,29 @@ export async function startExam(examId: number) {
     })
 
     if (!component) {
-      throw new Error("This examination is no longer linked to an active assessment component.")
+      throw new Error(
+        "This examination is no longer linked to an active assessment component."
+      )
     }
 
     if (component.templateComponent?.code === "Obj") {
-      const configuration = await prisma.subjectAssessmentConfiguration.findUnique({
-        where: {
-          schoolId_classId_subjectId_sessionId_termId: {
-            schoolId: student.schoolId,
-            classId: student.classId,
-            subjectId: exam.subjectId,
-            sessionId: component.sessionId,
-            termId: component.termId,
+      const configuration =
+        await prisma.subjectAssessmentConfiguration.findUnique({
+          where: {
+            schoolId_classId_subjectId_sessionId_termId: {
+              schoolId: student.schoolId,
+              classId: student.classId,
+              subjectId: exam.subjectId,
+              sessionId: component.sessionId,
+              termId: component.termId,
+            },
           },
-        },
-        select: {
-          objectiveExamMode: true,
-          usesCbtObjective: true,
-          hasTheory: true,
-        },
-      })
+          select: {
+            objectiveExamMode: true,
+            usesCbtObjective: true,
+            hasTheory: true,
+          },
+        })
 
       const cbtAllowed =
         configuration?.objectiveExamMode === "CBT" ||
@@ -230,11 +228,15 @@ export async function startExam(examId: number) {
           configuration?.usesCbtObjective === true)
 
       if (!cbtAllowed) {
-        throw new Error("This Objective examination is not enabled for CBT in the current assessment configuration.")
+        throw new Error(
+          "This Objective examination is not enabled for CBT in the current assessment configuration."
+        )
       }
 
       if (exam.totalMarks !== Number(component.maxScore)) {
-        throw new Error("This CBT examination's total marks no longer match its Objective component. Contact the school administrator.")
+        throw new Error(
+          "This CBT examination's total marks no longer match its Objective component. Contact the school administrator."
+        )
       }
 
       if (configuration?.objectiveExamMode === "CBT") {
@@ -283,7 +285,11 @@ export async function startExam(examId: number) {
     orderBy: { attemptNumber: "desc" },
   })
 
-  if (latestAttempt && latestAttempt.status !== "IN_PROGRESS" && latestAttempt.status !== "ABANDONED") {
+  if (
+    latestAttempt &&
+    latestAttempt.status !== "IN_PROGRESS" &&
+    latestAttempt.status !== "ABANDONED"
+  ) {
     throw new Error("This exam attempt cannot be resumed.")
   }
 
@@ -314,7 +320,9 @@ export async function startExam(examId: number) {
       })
 
       if (!concurrentAttempt || concurrentAttempt.status !== "IN_PROGRESS") {
-        throw new Error("Another exam attempt was created. Please reload and try again.")
+        throw new Error(
+          "Another exam attempt was created. Please reload and try again."
+        )
       }
 
       attempt = concurrentAttempt
@@ -353,9 +361,12 @@ export async function abandonExamAttempt(attemptId: number, reason: string) {
     throw new Error("Invalid exam attempt.")
   }
 
-  const normalizedReason = typeof reason === "string" ? reason.trim().slice(0, 500) : ""
+  const normalizedReason =
+    typeof reason === "string" ? reason.trim().slice(0, 500) : ""
   if (normalizedReason.length < 5) {
-    throw new Error("Enter a reason of at least 5 characters for this status change.")
+    throw new Error(
+      "Enter a reason of at least 5 characters for this status change."
+    )
   }
 
   const schoolId = Number(session.user.schoolId)
@@ -369,7 +380,9 @@ export async function abandonExamAttempt(attemptId: number, reason: string) {
           exam: { class: { schoolId } },
         },
         include: {
-          exam: { select: { id: true, title: true, classId: true, status: true } },
+          exam: {
+            select: { id: true, title: true, classId: true, status: true },
+          },
           student: { select: { id: true, firstName: true, lastName: true } },
           answers: { select: { id: true }, take: 1 },
           result: { select: { id: true } },
@@ -418,9 +431,16 @@ export async function abandonExamAttempt(attemptId: number, reason: string) {
           entity: "EXAM_ATTEMPT",
           entityId: String(attempt.id),
           description:
-            "Abandoned empty CBT attempt #" + attempt.id + " for " +
-            attempt.student.firstName + " " + attempt.student.lastName +
-            ' in "' + attempt.exam.title + '". Reason: ' + normalizedReason,
+            "Abandoned empty CBT attempt #" +
+            attempt.id +
+            " for " +
+            attempt.student.firstName +
+            " " +
+            attempt.student.lastName +
+            ' in "' +
+            attempt.exam.title +
+            '". Reason: ' +
+            normalizedReason,
           metadata: {
             attemptId: attempt.id,
             studentId: attempt.student.id,
@@ -441,8 +461,10 @@ export async function abandonExamAttempt(attemptId: number, reason: string) {
   return { success: true }
 }
 
-
-export async function confirmExamReplacement(oldExamId: number, replacementExamId: number) {
+export async function confirmExamReplacement(
+  oldExamId: number,
+  replacementExamId: number
+) {
   const session = await auth()
 
   if (
@@ -450,7 +472,9 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
     session.user.role !== "SCHOOL_ADMIN" ||
     !session.user.schoolId
   ) {
-    throw new Error("Only a school administrator can confirm an exam replacement.")
+    throw new Error(
+      "Only a school administrator can confirm an exam replacement."
+    )
   }
 
   if (
@@ -528,7 +552,9 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
       }
 
       if (oldExam.status !== "CLOSED" || replacement.status !== "CLOSED") {
-        throw new Error("Both the old and replacement examinations must be closed.")
+        throw new Error(
+          "Both the old and replacement examinations must be closed."
+        )
       }
 
       if (oldExam.assessmentComponentId !== null) {
@@ -538,11 +564,15 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
       }
 
       if (oldExam.replacedByExamId) {
-        throw new Error("A replacement has already been confirmed for this examination.")
+        throw new Error(
+          "A replacement has already been confirmed for this examination."
+        )
       }
 
       if (replacement.replacedByExamId !== null) {
-        throw new Error("This examination is already marked as an old exam and cannot be used as a replacement.")
+        throw new Error(
+          "This examination is already marked as an old exam and cannot be used as a replacement."
+        )
       }
 
       if (
@@ -584,7 +614,11 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
             termId: component.termId,
           },
         },
-        select: { objectiveExamMode: true, usesCbtObjective: true, hasTheory: true },
+        select: {
+          objectiveExamMode: true,
+          usesCbtObjective: true,
+          hasTheory: true,
+        },
       })
 
       if (
@@ -603,7 +637,8 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
       if (
         configuration.objectiveExamMode === "CBT" &&
         (Number(component.maxScore) !== (configuration.hasTheory ? 20 : 60) ||
-          Number(component.weightPercentage) !== (configuration.hasTheory ? 20 : 60))
+          Number(component.weightPercentage) !==
+            (configuration.hasTheory ? 20 : 60))
       ) {
         throw new Error(
           "The replacement Objective component allocation does not match the configured Theory setting."
@@ -622,7 +657,9 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
       })
 
       if (alreadyUsed) {
-        throw new Error("This replacement examination is already assigned to another old examination.")
+        throw new Error(
+          "This replacement examination is already assigned to another old examination."
+        )
       }
 
       const updated = await tx.exam.updateMany({
@@ -652,9 +689,15 @@ export async function confirmExamReplacement(oldExamId: number, replacementExamI
           entity: "EXAM_REPLACEMENT",
           entityId: String(oldExam.id),
           description:
-            'Confirmed "' + replacement.title + '" (exam #' + replacement.id +
-            ') as the replacement for "' + oldExam.title + '" (exam #' +
-            oldExam.id + ").",
+            'Confirmed "' +
+            replacement.title +
+            '" (exam #' +
+            replacement.id +
+            ') as the replacement for "' +
+            oldExam.title +
+            '" (exam #' +
+            oldExam.id +
+            ").",
           metadata: {
             oldExamId: oldExam.id,
             oldExamTitle: oldExam.title,
@@ -947,9 +990,7 @@ export async function submitExam(data: SubmitExamInput) {
         })
 
         const percentage =
-          totalMarks === 0
-            ? 0
-            : Number(((score / totalMarks) * 100).toFixed(2))
+          totalMarks === 0 ? 0 : Number(((score / totalMarks) * 100).toFixed(2))
 
         const gradingScale = await tx.gradingScale.findFirst({
           where: {
@@ -1105,20 +1146,14 @@ export async function createExam(formData: FormData) {
 
   const { id, role, schoolId } = session.user
 
-  if (
-    role !== "SUPER_ADMIN" &&
-    role !== "SCHOOL_ADMIN" &&
-    role !== "TEACHER"
-  ) {
+  if (role !== "SUPER_ADMIN" && role !== "SCHOOL_ADMIN" && role !== "TEACHER") {
     throw new Error("You are not authorized to create exams.")
   }
 
   const durationMinutes = Number(formData.get("durationMinutes"))
   const classId = Number(formData.get("classId"))
   const subjectId = Number(formData.get("subjectId"))
-  const assessmentComponentId = Number(
-    formData.get("assessmentComponentId")
-  )
+  const assessmentComponentId = Number(formData.get("assessmentComponentId"))
 
   const bankQuestionIds = formData
     .getAll("bankQuestionIds")
@@ -1282,9 +1317,7 @@ export async function createExam(formData: FormData) {
 
   // Preserve the order in which the teacher selected the questions.
   const orderedQuestions = bankQuestionIds.map((questionId) => {
-    const question = bankQuestions.find(
-      (item) => item.id === questionId
-    )
+    const question = bankQuestions.find((item) => item.id === questionId)
 
     if (!question) {
       throw new Error("A selected question could not be found.")
@@ -1303,8 +1336,7 @@ export async function createExam(formData: FormData) {
   }
 
   // Identify the Objective Examination component.
-  const isObjective =
-    assessmentComponent.templateComponent?.code === "Obj"
+  const isObjective = assessmentComponent.templateComponent?.code === "Obj"
 
   const componentMaxScore = Number(assessmentComponent.maxScore)
   const componentWeight = Number(assessmentComponent.weightPercentage)
@@ -1337,8 +1369,7 @@ export async function createExam(formData: FormData) {
     const mode = configuration.objectiveExamMode
 
     const cbtObjectiveAllowed =
-      mode === "CBT" ||
-      (mode === "CUSTOM" && configuration.usesCbtObjective)
+      mode === "CBT" || (mode === "CUSTOM" && configuration.usesCbtObjective)
 
     if (!cbtObjectiveAllowed) {
       throw new Error(
@@ -1358,7 +1389,10 @@ export async function createExam(formData: FormData) {
       ) {
         throw new Error(
           "The CBT Objective allocation does not match the configured Theory setting. Expected " +
-            expectedAllocation + " marks and " + expectedAllocation + "%."
+            expectedAllocation +
+            " marks and " +
+            expectedAllocation +
+            "%."
         )
       }
     }
@@ -1482,7 +1516,6 @@ export async function createExam(formData: FormData) {
   revalidatePath("/dashboard/exams")
   redirect("/dashboard/exams")
 }
-
 
 // DELETE EXAM
 export async function deleteExam(examId: number) {

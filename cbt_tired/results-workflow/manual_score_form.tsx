@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState } from "react"
@@ -46,9 +45,7 @@ export default function ManualScoreForm({ exam, students }: Props) {
   const [isFinalizing, setIsFinalizing] = useState(false)
   const [message, setMessage] = useState("")
   const [isSuccess, setIsSuccess] = useState(false)
-  const [isFinalized, setIsFinalized] = useState(
-    exam.status === "FINALIZED"
-  )
+  const [isFinalized, setIsFinalized] = useState(exam.status === "FINALIZED")
 
   function handleScoreChange(studentId: number, value: string) {
     if (isFinalized || isFinalizing) return
@@ -73,16 +70,10 @@ export default function ManualScoreForm({ exam, students }: Props) {
     try {
       const submittedScores = students.map((student) => ({
         studentId: student.id,
-        score:
-          scores[student.id] === ""
-            ? null
-            : Number(scores[student.id]),
+        score: scores[student.id] === "" ? null : Number(scores[student.id]),
       }))
 
-      const result = await saveManualExamScores(
-        exam.id,
-        submittedScores
-      )
+      const result = await saveManualExamScores(exam.id, submittedScores)
 
       setMessage(result.message)
       setIsSuccess(result.success)
@@ -131,9 +122,7 @@ export default function ManualScoreForm({ exam, students }: Props) {
         router.refresh()
       }
     } catch {
-      setMessage(
-        "Unable to finalize this examination. Please try again."
-      )
+      setMessage("Unable to finalize this examination. Please try again.")
     } finally {
       setIsFinalizing(false)
     }
@@ -149,8 +138,8 @@ export default function ManualScoreForm({ exam, students }: Props) {
         <h2 className="text-xl font-semibold">Student Scores</h2>
 
         <p className="text-sm text-muted-foreground">
-          {enteredCount} of {students.length} student scores entered.
-          Maximum mark: {exam.totalMarks}.
+          {enteredCount} of {students.length} student scores entered. Maximum
+          mark: {exam.totalMarks}.
         </p>
       </div>
 
@@ -176,24 +165,16 @@ export default function ManualScoreForm({ exam, students }: Props) {
         <table className="w-full text-sm">
           <thead className="bg-muted">
             <tr>
-              <th className="px-4 py-3 text-left">
-                Admission Number
-              </th>
-              <th className="px-4 py-3 text-left">
-                Student Name
-              </th>
-              <th className="px-4 py-3 text-left">
-                Score / {exam.totalMarks}
-              </th>
+              <th className="px-4 py-3 text-left">Admission Number</th>
+              <th className="px-4 py-3 text-left">Student Name</th>
+              <th className="px-4 py-3 text-left">Score / {exam.totalMarks}</th>
             </tr>
           </thead>
 
           <tbody>
             {students.map((student) => (
               <tr key={student.id} className="border-t">
-                <td className="px-4 py-3">
-                  {student.admissionNo ?? "—"}
-                </td>
+                <td className="px-4 py-3">{student.admissionNo ?? "—"}</td>
 
                 <td className="px-4 py-3 font-medium">
                   {student.firstName} {student.lastName}
@@ -206,15 +187,10 @@ export default function ManualScoreForm({ exam, students }: Props) {
                     max={exam.totalMarks}
                     step="1"
                     value={scores[student.id] ?? ""}
-                    disabled={
-                      isFinalized || isSaving || isFinalizing
-                    }
+                    disabled={isFinalized || isSaving || isFinalizing}
                     placeholder="Enter score"
                     onChange={(event) =>
-                      handleScoreChange(
-                        student.id,
-                        event.target.value
-                      )
+                      handleScoreChange(student.id, event.target.value)
                     }
                     className="max-w-32"
                   />
@@ -229,9 +205,7 @@ export default function ManualScoreForm({ exam, students }: Props) {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <Button
             onClick={handleSave}
-            disabled={
-              isSaving || isFinalizing || students.length === 0
-            }
+            disabled={isSaving || isFinalizing || students.length === 0}
           >
             {isSaving ? "Saving scores..." : "Save Scores"}
           </Button>
@@ -246,17 +220,15 @@ export default function ManualScoreForm({ exam, students }: Props) {
             }
             variant="default"
           >
-            {isFinalizing
-              ? "Finalizing..."
-              : "Finalize Examination"}
+            {isFinalizing ? "Finalizing..." : "Finalize Examination"}
           </Button>
         </div>
       )}
 
       {!isFinalized && (
         <p className="text-sm text-muted-foreground">
-          Save all student scores before finalizing. Finalization
-          permanently locks score editing.
+          Save all student scores before finalizing. Finalization permanently
+          locks score editing.
         </p>
       )}
     </section>

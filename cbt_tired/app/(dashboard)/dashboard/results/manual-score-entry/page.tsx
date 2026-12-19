@@ -104,16 +104,16 @@ export default async function ManualScoreEntryPage() {
   })
 
   console.log(
-  "MANUAL EXAM ASSESSMENT COMPONENTS:",
-  assessmentComponents.map((component) => ({
-    id: component.id,
-    name: component.name,
-    classId: component.classId,
-    subjectId: component.subjectId,
-    maxScore: Number(component.maxScore),
-    weightPercentage: Number(component.weightPercentage),
-  }))
-)
+    "MANUAL EXAM ASSESSMENT COMPONENTS:",
+    assessmentComponents.map((component) => ({
+      id: component.id,
+      name: component.name,
+      classId: component.classId,
+      subjectId: component.subjectId,
+      maxScore: Number(component.maxScore),
+      weightPercentage: Number(component.weightPercentage),
+    }))
+  )
 
   const manualExams = await prisma.manualExam.findMany({
     where: {

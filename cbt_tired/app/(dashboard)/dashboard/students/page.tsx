@@ -1,4 +1,3 @@
-
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
@@ -70,7 +69,8 @@ export default async function StudentsPage() {
         <div>
           <h1 className="text-2xl font-bold">Student Management</h1>
           <p className="text-sm text-muted-foreground">
-            Register students, manage their records and upload their photographs.
+            Register students, manage their records and upload their
+            photographs.
           </p>
         </div>
 

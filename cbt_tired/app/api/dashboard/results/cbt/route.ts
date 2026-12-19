@@ -1,4 +1,3 @@
-
 import { getCbtResults } from "@/lib/results/cbt-results"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
@@ -112,9 +111,7 @@ export async function GET(request: Request) {
       })
 
       classes = Array.from(
-        new Map(
-          assignments.map((item) => [item.classId, item.class])
-        ).values()
+        new Map(assignments.map((item) => [item.classId, item.class])).values()
       ).sort((a, b) => a.name.localeCompare(b.name))
 
       subjects = Array.from(
@@ -153,8 +150,7 @@ export async function GET(request: Request) {
     }
 
     const validClassId =
-      requestedClassId &&
-      classes.some((item) => item.id === requestedClassId)
+      requestedClassId && classes.some((item) => item.id === requestedClassId)
         ? requestedClassId
         : undefined
 
@@ -166,10 +162,7 @@ export async function GET(request: Request) {
       }
 
       const availableSubjects = await prisma.exam.findMany({
-        where:
-          subjectConditions.length > 0
-            ? { AND: subjectConditions }
-            : {},
+        where: subjectConditions.length > 0 ? { AND: subjectConditions } : {},
         select: {
           subject: {
             select: { id: true, name: true },
@@ -209,10 +202,7 @@ export async function GET(request: Request) {
 
     const availableExams = hasTeacherAssignments
       ? await prisma.exam.findMany({
-          where:
-            examConditions.length > 0
-              ? { AND: examConditions }
-              : {},
+          where: examConditions.length > 0 ? { AND: examConditions } : {},
           select: {
             id: true,
             title: true,
@@ -261,10 +251,44 @@ export async function GET(request: Request) {
         ? { AND: [resultWhere, ...additionalFilters] }
         : resultWhere
 
-    const results = hasTeacherAssignments
-      ? await getCbtResults(finalWhere)
+    const results = hasTeacherAssignments ? await getCbtResults(finalWhere) : []
+    const schoolIds = [
+      ...new Set(results.map((result) => result.attempt.student.schoolId)),
+    ]
+
+    const gradingScales = schoolIds.length
+      ? await prisma.gradingScale.findMany({
+          where: {
+            schoolId: { in: schoolIds },
+          },
+          orderBy: [
+            { schoolId: "asc" },
+            { minPercentage: "desc" },
+            { sortOrder: "asc" },
+          ],
+          select: {
+            schoolId: true,
+            grade: true,
+            minPercentage: true,
+            maxPercentage: true,
+            remark: true,
+          },
+        })
       : []
 
+    const gradeThemeIndexes = new Map<number, Map<string, number>>()
+
+    for (const scale of gradingScales) {
+      if (!gradeThemeIndexes.has(scale.schoolId)) {
+        gradeThemeIndexes.set(scale.schoolId, new Map())
+      }
+
+      const schoolGrades = gradeThemeIndexes.get(scale.schoolId)!
+
+      if (!schoolGrades.has(scale.grade)) {
+        schoolGrades.set(scale.grade, schoolGrades.size)
+      }
+    }
     return NextResponse.json(
       {
         classes,
@@ -272,6 +296,17 @@ export async function GET(request: Request) {
         exams: availableExams,
         results: results.map((result) => ({
           id: result.id,
+          gradeColorIndex:
+            gradeThemeIndexes
+              .get(result.attempt.student.schoolId)
+              ?.get(result.grade) ?? null,
+
+          gradeRemark:
+            gradingScales.find(
+              (scale) =>
+                scale.schoolId === result.attempt.student.schoolId &&
+                scale.grade === result.grade
+            )?.remark ?? null,
           score: result.score,
           percentage: result.percentage,
           grade: result.grade,

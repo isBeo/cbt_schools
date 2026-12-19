@@ -1,4 +1,3 @@
-
 import DeleteExam from "./delete_exam"
 import ExamStatusAction from "./exam_status_action"
 import AssignAssessmentComponent from "./assign_assessment_component"
@@ -172,9 +171,7 @@ export default async function ExamTable() {
 
             return (
               <TableRow key={exam.id}>
-                <TableCell className="font-medium">
-                  {exam.title}
-                </TableCell>
+                <TableCell className="font-medium">{exam.title}</TableCell>
 
                 <TableCell>{exam.subject.name}</TableCell>
 
@@ -188,20 +185,18 @@ export default async function ExamTable() {
                   {role === "SCHOOL_ADMIN" ? (
                     <AssignAssessmentComponent
                       examId={exam.id}
-                      currentComponentId={
-                        exam.assessmentComponentId
-                      }
+                      currentComponentId={exam.assessmentComponentId}
                       currentComponentName={
                         exam.assessmentComponent?.name ?? null
                       }
                       components={matchingComponents}
                     />
                   ) : (
-                    exam.assessmentComponent?.name ?? (
+                    (exam.assessmentComponent?.name ?? (
                       <span className="text-xs text-muted-foreground">
                         Not assigned
                       </span>
-                    )
+                    ))
                   )}
                 </TableCell>
 
@@ -210,25 +205,17 @@ export default async function ExamTable() {
                     {/* DRAFT EXAM */}
                     {exam.status === "DRAFT" && (
                       <>
-                        <Link
-                          href={`/dashboard/exams/${exam.id}/questions`}
-                        >
+                        <Link href={`/dashboard/exams/${exam.id}/questions`}>
                           <Button size="sm" variant="secondary">
                             Manage Questions
                           </Button>
                         </Link>
 
-                        <ExamStatusAction
-                          examId={exam.id}
-                          action="publish"
-                        />
+                        <ExamStatusAction examId={exam.id} action="publish" />
 
                         {(role === "SUPER_ADMIN" ||
                           role === "SCHOOL_ADMIN") && (
-                          <DeleteExam
-                            examId={exam.id}
-                            examTitle={exam.title}
-                          />
+                          <DeleteExam examId={exam.id} examTitle={exam.title} />
                         )}
                       </>
                     )}
@@ -251,27 +238,18 @@ export default async function ExamTable() {
                           </Button>
                         )}
 
-                        <ExamStatusAction
-                          examId={exam.id}
-                          action="draft"
-                        />
+                        <ExamStatusAction examId={exam.id} action="draft" />
                       </>
                     )}
 
                     {/* ACTIVE EXAM */}
                     {exam.status === "ACTIVE" && (
-                      <ExamStatusAction
-                        examId={exam.id}
-                        action="close"
-                      />
+                      <ExamStatusAction examId={exam.id} action="close" />
                     )}
 
                     {/* CLOSED EXAM */}
                     {exam.status === "CLOSED" && (
-                      <ExamStatusAction
-                        examId={exam.id}
-                        action="activate"
-                      />
+                      <ExamStatusAction examId={exam.id} action="activate" />
                     )}
                   </div>
                 </TableCell>

@@ -241,19 +241,18 @@ export async function assignSubjectToClass(classId: number, subjectId: number) {
           termId: currentTerm.id,
         }
 
-        const [existingComponents, existingConfiguration] =
-          await Promise.all([
-            tx.assessmentComponent.findMany({
-              where: scope,
-              select: { id: true },
-            }),
-            tx.subjectAssessmentConfiguration.findUnique({
-              where: {
-                schoolId_classId_subjectId_sessionId_termId: scope,
-              },
-              select: { id: true },
-            }),
-          ])
+        const [existingComponents, existingConfiguration] = await Promise.all([
+          tx.assessmentComponent.findMany({
+            where: scope,
+            select: { id: true },
+          }),
+          tx.subjectAssessmentConfiguration.findUnique({
+            where: {
+              schoolId_classId_subjectId_sessionId_termId: scope,
+            },
+            select: { id: true },
+          }),
+        ])
 
         // Never replace or partially rebuild an existing assessment structure.
         if (existingComponents.length > 0) {
@@ -333,8 +332,7 @@ export async function assignSubjectToClass(classId: number, subjectId: number) {
             action: "CREATE",
             entity: "CLASS_SUBJECT_ASSESSMENT",
             entityId: `${classId}-${subjectId}-${currentSession.id}-${currentTerm.id}`,
-            description:
-              `Assigned ${subject.name} to ${schoolClass.name} and provisioned ${template.components.length} assessment components for ${currentSession.name}, ${currentTerm.name}.`,
+            description: `Assigned ${subject.name} to ${schoolClass.name} and provisioned ${template.components.length} assessment components for ${currentSession.name}, ${currentTerm.name}.`,
             metadata: {
               classSubjectId: classSubject.id,
               classId,
@@ -376,8 +374,7 @@ export async function assignSubjectToClass(classId: number, subjectId: number) {
     if (result.provisioned) {
       return {
         success: true,
-        message:
-          `${result.subjectName} was assigned to ${result.className}. ${result.componentCount} assessment components and the subject assessment configuration were created automatically for the current term. Objective defaults to manual entry; you can change it to CBT or No Objective in the assessment configuration.`,
+        message: `${result.subjectName} was assigned to ${result.className}. ${result.componentCount} assessment components and the subject assessment configuration were created automatically for the current term. Objective defaults to manual entry; you can change it to CBT or No Objective in the assessment configuration.`,
       }
     }
 

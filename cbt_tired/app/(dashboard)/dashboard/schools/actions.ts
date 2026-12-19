@@ -1,4 +1,3 @@
-
 "use server"
 
 import { auth } from "@/auth"
@@ -8,11 +7,7 @@ import { revalidatePath } from "next/cache"
 
 const MAX_FILE_SIZE = 2 * 1024 * 1024
 
-const ALLOWED_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"]
 
 export async function uploadSchoolLogo(formData: FormData) {
   try {

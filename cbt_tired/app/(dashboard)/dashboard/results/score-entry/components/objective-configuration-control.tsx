@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useTransition } from "react"
@@ -45,40 +44,27 @@ export default function ObjectiveConfigurationControl({
     useState<ObjectiveExamMode>(initialMode)
 
   const [hasTheory, setHasTheory] = useState(initialHasTheory)
-  const [customComponents, setCustomComponents] = useState(
-    () => components.map((component) => ({ ...component }))
+  const [customComponents, setCustomComponents] = useState(() =>
+    components.map((component) => ({ ...component }))
   )
-  const [customUsesCbtObjective, setCustomUsesCbtObjective] =
-    useState(initialUsesCbtObjective)
+  const [customUsesCbtObjective, setCustomUsesCbtObjective] = useState(
+    initialUsesCbtObjective
+  )
 
   const [message, setMessage] = useState("")
-  const [messageType, setMessageType] = useState<
-    "success" | "error" | ""
-  >("")
+  const [messageType, setMessageType] = useState<"success" | "error" | "">("")
 
   const [isPending, startTransition] = useTransition()
 
-  const objective = components.find(
-    (component) => component.code === "Obj"
-  )
+  const objective = components.find((component) => component.code === "Obj")
 
-  const theory = components.find(
-    (component) => component.code === "Theory"
-  )
+  const theory = components.find((component) => component.code === "Theory")
 
   const objectiveEnabled = objectiveExamMode !== "NONE"
 
-  const objectiveMaximum = !objectiveEnabled
-    ? 0
-    : hasTheory
-      ? 20
-      : 60
+  const objectiveMaximum = !objectiveEnabled ? 0 : hasTheory ? 20 : 60
 
-  const theoryMaximum = !hasTheory
-    ? 0
-    : objectiveEnabled
-      ? 40
-      : 60
+  const theoryMaximum = !hasTheory ? 0 : objectiveEnabled ? 40 : 60
 
   const usesCbtObjective =
     objectiveExamMode === "CUSTOM"
@@ -97,7 +83,11 @@ export default function ObjectiveConfigurationControl({
       return
     }
 
-    if (objectiveExamMode !== "CUSTOM" && !hasTheory && objectiveExamMode === "NONE") {
+    if (
+      objectiveExamMode !== "CUSTOM" &&
+      !hasTheory &&
+      objectiveExamMode === "NONE"
+    ) {
       setMessage(
         "You cannot disable both Objective and Theory examinations. Select CBT or paper-and-pencil Objective."
       )
@@ -131,7 +121,10 @@ export default function ObjectiveConfigurationControl({
           sessionId,
           termId,
           objectiveExamMode,
-          usesCbtObjective: objectiveExamMode === "CUSTOM" ? customUsesCbtObjective : usesCbtObjective,
+          usesCbtObjective:
+            objectiveExamMode === "CUSTOM"
+              ? customUsesCbtObjective
+              : usesCbtObjective,
           hasTheory,
           components: customSettings,
           confirmChange: true,
@@ -166,19 +159,15 @@ export default function ObjectiveConfigurationControl({
   return (
     <section className="space-y-5 rounded-xl border bg-card p-4 sm:p-5">
       <div>
-        <h2 className="text-base font-semibold">
-          Assessment Configuration
-        </h2>
+        <h2 className="text-base font-semibold">Assessment Configuration</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Configure the Objective and Theory examinations for this
-          entire class and subject.
+          Configure the Objective and Theory examinations for this entire class
+          and subject.
         </p>
       </div>
 
       <div className="space-y-3">
-        <p className="text-sm font-medium">
-          1. Objective examination
-        </p>
+        <p className="text-sm font-medium">1. Objective examination</p>
 
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
@@ -192,9 +181,7 @@ export default function ObjectiveConfigurationControl({
               className="mt-1"
             />
             <span>
-              <span className="block text-sm font-medium">
-                CBT Objective
-              </span>
+              <span className="block text-sm font-medium">CBT Objective</span>
               <span className="mt-1 block text-xs text-muted-foreground">
                 Retrieve Objective scores from submitted CBT results.
               </span>
@@ -232,7 +219,9 @@ export default function ObjectiveConfigurationControl({
               className="mt-1"
             />
             <span>
-              <span className="block text-sm font-medium">Custom assessment</span>
+              <span className="block text-sm font-medium">
+                Custom assessment
+              </span>
               <span className="mt-1 block text-xs text-muted-foreground">
                 Choose components and set their marks and weights to total 100%.
               </span>
@@ -262,9 +251,9 @@ export default function ObjectiveConfigurationControl({
 
         {objectiveExamMode === "CUSTOM" && (
           <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
-            This subject currently has a custom assessment
-            configuration. Selecting one of the standard Objective
-            options will replace that configuration.
+            This subject currently has a custom assessment configuration.
+            Selecting one of the standard Objective options will replace that
+            configuration.
           </p>
         )}
       </div>
@@ -274,14 +263,17 @@ export default function ObjectiveConfigurationControl({
           <div>
             <h3 className="font-semibold">Custom component settings</h3>
             <p className="text-sm text-muted-foreground">
-              Activate the components you use. Set each maximum mark and percentage weight.
-              Active weights must add up to exactly 100%.
+              Activate the components you use. Set each maximum mark and
+              percentage weight. Active weights must add up to exactly 100%.
             </p>
           </div>
 
           <div className="space-y-3">
             {customComponents.map((component) => (
-              <div key={component.id} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[1fr_100px_120px] sm:items-center">
+              <div
+                key={component.id}
+                className="grid gap-3 rounded-lg border p-3 sm:grid-cols-[1fr_100px_120px] sm:items-center"
+              >
                 <label className="flex items-center gap-2 text-sm font-medium">
                   <input
                     type="checkbox"
@@ -332,7 +324,10 @@ export default function ObjectiveConfigurationControl({
                       setCustomComponents((current) =>
                         current.map((item) =>
                           item.id === component.id
-                            ? { ...item, weightPercentage: Number(event.target.value) }
+                            ? {
+                                ...item,
+                                weightPercentage: Number(event.target.value),
+                              }
                             : item
                         )
                       )
@@ -344,13 +339,17 @@ export default function ObjectiveConfigurationControl({
             ))}
           </div>
 
-          {customComponents.some((component) => component.code === "Obj" && component.isActive) && (
+          {customComponents.some(
+            (component) => component.code === "Obj" && component.isActive
+          ) && (
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 checked={customUsesCbtObjective}
                 disabled={isPending}
-                onChange={(event) => setCustomUsesCbtObjective(event.target.checked)}
+                onChange={(event) =>
+                  setCustomUsesCbtObjective(event.target.checked)
+                }
               />
               Retrieve Objective scores from submitted CBT results
             </label>
@@ -362,12 +361,16 @@ export default function ObjectiveConfigurationControl({
               {customComponents
                 .filter((component) => component.isActive)
                 .reduce((sum, component) => sum + component.weightPercentage, 0)
-                .toFixed(2)}%
+                .toFixed(2)}
+              %
             </strong>
             {Math.abs(
               customComponents
                 .filter((component) => component.isActive)
-                .reduce((sum, component) => sum + component.weightPercentage, 0) - 100
+                .reduce(
+                  (sum, component) => sum + component.weightPercentage,
+                  0
+                ) - 100
             ) > 0.000001 && (
               <span className="ml-2 text-destructive">Must total 100%.</span>
             )}
@@ -376,80 +379,70 @@ export default function ObjectiveConfigurationControl({
       )}
 
       {objectiveExamMode !== "CUSTOM" && (
-      <div className="space-y-3">
-        <p className="text-sm font-medium">
-          2. Theory examination
-        </p>
+        <div className="space-y-3">
+          <p className="text-sm font-medium">2. Theory examination</p>
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
-          <input
-            type="checkbox"
-            checked={hasTheory}
-            onChange={(event) => setHasTheory(event.target.checked)}
-            disabled={isPending}
-            className="mt-1"
-          />
-          <span>
-            <span className="block text-sm font-medium">
-              This examination includes a Theory paper
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3">
+            <input
+              type="checkbox"
+              checked={hasTheory}
+              onChange={(event) => setHasTheory(event.target.checked)}
+              disabled={isPending}
+              className="mt-1"
+            />
+            <span>
+              <span className="block text-sm font-medium">
+                This examination includes a Theory paper
+              </span>
+              <span className="mt-1 block text-xs text-muted-foreground">
+                Untick this only when there is no Theory examination.
+              </span>
             </span>
-            <span className="mt-1 block text-xs text-muted-foreground">
-              Untick this only when there is no Theory examination.
-            </span>
-          </span>
-        </label>
-      </div>
-
+          </label>
+        </div>
       )}
 
       {objectiveExamMode !== "CUSTOM" && (
-      <div className="rounded-lg bg-muted/50 p-4">
-        <p className="text-sm font-semibold">
-          Assessment allocation
-        </p>
+        <div className="rounded-lg bg-muted/50 p-4">
+          <p className="text-sm font-semibold">Assessment allocation</p>
 
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <div className="rounded-lg border bg-background p-3">
-            <p className="text-xs text-muted-foreground">
-              Objective
-            </p>
-            <p className="mt-1 text-xl font-semibold">
-              {objectiveMaximum} marks
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {objectiveMaximum}% weight
-            </p>
-            <p className="mt-1 text-xs">
-              {!objectiveEnabled
-                ? "Not applicable"
-                : objectiveExamMode === "CBT"
-                  ? "CBT scores"
-                  : "Manual entry"}
-            </p>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <div className="rounded-lg border bg-background p-3">
+              <p className="text-xs text-muted-foreground">Objective</p>
+              <p className="mt-1 text-xl font-semibold">
+                {objectiveMaximum} marks
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {objectiveMaximum}% weight
+              </p>
+              <p className="mt-1 text-xs">
+                {!objectiveEnabled
+                  ? "Not applicable"
+                  : objectiveExamMode === "CBT"
+                    ? "CBT scores"
+                    : "Manual entry"}
+              </p>
+            </div>
+
+            <div className="rounded-lg border bg-background p-3">
+              <p className="text-xs text-muted-foreground">Theory</p>
+              <p className="mt-1 text-xl font-semibold">
+                {theoryMaximum} marks
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {theoryMaximum}% weight
+              </p>
+              <p className="mt-1 text-xs">
+                {hasTheory ? "Enabled" : "Not applicable"}
+              </p>
+            </div>
           </div>
 
-          <div className="rounded-lg border bg-background p-3">
-            <p className="text-xs text-muted-foreground">
-              Theory
-            </p>
-            <p className="mt-1 text-xl font-semibold">
-              {theoryMaximum} marks
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {theoryMaximum}% weight
-            </p>
-            <p className="mt-1 text-xs">
-              {hasTheory ? "Enabled" : "Not applicable"}
-            </p>
-          </div>
+          <p className="mt-3 text-xs text-muted-foreground">
+            First Test (10), Second Test (15), Assignment (5), and Class
+            Activities (10) retain their existing allocations.
+          </p>
         </div>
-
-        <p className="mt-3 text-xs text-muted-foreground">
-          First Test (10), Second Test (15), Assignment (5), and
-          Class Activities (10) retain their existing allocations.
-        </p>
-      </div>
-
       )}
 
       {message && (

@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useTransition } from "react"
@@ -44,9 +43,7 @@ export default function AssessmentTemplateManager({
   const [message, setMessage] = useState("")
   const [isPending, startTransition] = useTransition()
 
-  const readyPairs = pairs.filter(
-    (pair) => pair.existingComponentCount === 0
-  )
+  const readyPairs = pairs.filter((pair) => pair.existingComponentCount === 0)
 
   const skippedPairs = pairs.length - readyPairs.length
 
@@ -85,12 +82,10 @@ export default function AssessmentTemplateManager({
   return (
     <section className="space-y-5 rounded-xl border p-5">
       <div>
-        <h2 className="text-lg font-semibold">
-          Assessment Template
-        </h2>
+        <h2 className="text-lg font-semibold">Assessment Template</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Configure the school's standard assessment structure once,
-          then apply it to eligible class-subject combinations.
+          Configure the school's standard assessment structure once, then apply
+          it to eligible class-subject combinations.
         </p>
       </div>
 
@@ -130,9 +125,7 @@ export default function AssessmentTemplateManager({
                     <tr key={component.id} className="border-t">
                       <td className="p-3">{component.name}</td>
                       <td className="p-3">{component.maxScore}</td>
-                      <td className="p-3">
-                        {component.weightPercentage}%
-                      </td>
+                      <td className="p-3">{component.weightPercentage}%</td>
                     </tr>
                   ))}
                 </tbody>
@@ -150,9 +143,7 @@ export default function AssessmentTemplateManager({
           </div>
 
           <div className="space-y-2">
-            <h3 className="font-medium">
-              Class-subject application preview
-            </h3>
+            <h3 className="font-medium">Class-subject application preview</h3>
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-lg border p-3">
@@ -179,9 +170,8 @@ export default function AssessmentTemplateManager({
 
             {pairs.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No class-subject teacher assignments were found.
-                Assign teachers to classes and subjects before applying
-                this template.
+                No class-subject teacher assignments were found. Assign teachers
+                to classes and subjects before applying this template.
               </p>
             ) : (
               <div className="max-h-80 overflow-auto rounded-lg border">
@@ -225,9 +215,7 @@ export default function AssessmentTemplateManager({
             <Button
               type="button"
               disabled={
-                isPending ||
-                !hasCurrentSession ||
-                readyPairs.length === 0
+                isPending || !hasCurrentSession || readyPairs.length === 0
               }
               onClick={handleApplyTemplate}
             >
@@ -238,8 +226,8 @@ export default function AssessmentTemplateManager({
 
             {!hasCurrentSession && (
               <p className="text-sm text-amber-600">
-                Configure the current academic session and term before
-                applying the template.
+                Configure the current academic session and term before applying
+                the template.
               </p>
             )}
           </div>

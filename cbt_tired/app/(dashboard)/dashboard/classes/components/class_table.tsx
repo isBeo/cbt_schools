@@ -78,7 +78,7 @@ export function ClassTable({ classes }: ClassTableProps) {
                   type="button"
                   disabled={isPending}
                   onClick={() => handleDelete(schoolClass.id, schoolClass.name)}
-                  className="hover:text-destructive-foreground rounded-md border border-destructive px-3 py-1.5 text-destructive hover:bg-destructive disabled:opacity-50"
+                  className="rounded-md border border-destructive px-3 py-1.5 text-destructive hover:bg-destructive hover:text-destructive-foreground disabled:opacity-50"
                 >
                   Delete
                 </button>

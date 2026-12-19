@@ -1,4 +1,3 @@
-
 "use server"
 
 import { auth } from "@/auth"
@@ -12,9 +11,7 @@ type FinalizeTermResultsInput = {
   termId: number
 }
 
-export async function finalizeTermResults(
-  input: FinalizeTermResultsInput
-) {
+export async function finalizeTermResults(input: FinalizeTermResultsInput) {
   const session = await auth()
 
   if (
@@ -52,42 +49,41 @@ export async function finalizeTermResults(
   try {
     const summary = await prisma.$transaction(
       async (tx) => {
-        const [schoolClass, academicSession, academicTerm] =
-          await Promise.all([
-            tx.class.findFirst({
-              where: {
-                id: input.classId,
-                schoolId,
-              },
-              select: {
-                id: true,
-                name: true,
-              },
-            }),
+        const [schoolClass, academicSession, academicTerm] = await Promise.all([
+          tx.class.findFirst({
+            where: {
+              id: input.classId,
+              schoolId,
+            },
+            select: {
+              id: true,
+              name: true,
+            },
+          }),
 
-            tx.academicSession.findFirst({
-              where: {
-                id: input.sessionId,
-                schoolId,
-              },
-              select: {
-                id: true,
-                name: true,
-              },
-            }),
+          tx.academicSession.findFirst({
+            where: {
+              id: input.sessionId,
+              schoolId,
+            },
+            select: {
+              id: true,
+              name: true,
+            },
+          }),
 
-            tx.academicTerm.findFirst({
-              where: {
-                id: input.termId,
-                schoolId,
-                sessionId: input.sessionId,
-              },
-              select: {
-                id: true,
-                name: true,
-              },
-            }),
-          ])
+          tx.academicTerm.findFirst({
+            where: {
+              id: input.termId,
+              schoolId,
+              sessionId: input.sessionId,
+            },
+            select: {
+              id: true,
+              name: true,
+            },
+          }),
+        ])
 
         if (!schoolClass || !academicSession || !academicTerm) {
           throw new Error(
@@ -107,48 +103,52 @@ export async function finalizeTermResults(
         })
 
         if (students.length === 0) {
-          throw new Error(
-            "This class has no registered students."
-          )
+          throw new Error("This class has no registered students.")
         }
 
         const studentIds = students.map((student) => student.id)
 
-        // Load the actual active assessment configuration.
-        const [configuredComponents, configurations] =
-          await Promise.all([
-            tx.assessmentComponent.findMany({
-              where: {
-                schoolId,
-                classId: input.classId,
-                sessionId: input.sessionId,
-                termId: input.termId,
-                isActive: true,
+        // Load all components so inactive Objective records can also be validated.
+        const [allConfiguredComponents, configurations] = await Promise.all([
+          tx.assessmentComponent.findMany({
+            where: {
+              schoolId,
+              classId: input.classId,
+              sessionId: input.sessionId,
+              termId: input.termId,
+            },
+            select: {
+              id: true,
+              subjectId: true,
+              name: true,
+              maxScore: true,
+              weightPercentage: true,
+              isActive: true,
+              templateComponent: {
+                select: { code: true },
               },
-              select: {
-                id: true,
-                subjectId: true,
-                name: true,
-                maxScore: true,
-                weightPercentage: true,
-                subject: {
-                  select: { schoolId: true },
-                },
+              subject: {
+                select: { schoolId: true },
               },
-            }),
-            tx.subjectAssessmentConfiguration.findMany({
-              where: {
-                schoolId,
-                classId: input.classId,
-                sessionId: input.sessionId,
-                termId: input.termId,
-              },
-              select: {
-                subjectId: true,
-                objectiveExamMode: true,
-              },
-            }),
-          ])
+            },
+          }),
+          tx.subjectAssessmentConfiguration.findMany({
+            where: {
+              schoolId,
+              classId: input.classId,
+              sessionId: input.sessionId,
+              termId: input.termId,
+            },
+            select: {
+              subjectId: true,
+              objectiveExamMode: true,
+            },
+          }),
+        ])
+
+        const configuredComponents = allConfiguredComponents.filter(
+          (component) => component.isActive
+        )
 
         if (configuredComponents.length === 0) {
           throw new Error(
@@ -180,7 +180,8 @@ export async function finalizeTermResults(
             )
           }
 
-          const ids = configuredBySubject.get(component.subjectId) ?? new Set<number>()
+          const ids =
+            configuredBySubject.get(component.subjectId) ?? new Set<number>()
           ids.add(component.id)
           configuredBySubject.set(component.subjectId, ids)
         }
@@ -220,6 +221,160 @@ export async function finalizeTermResults(
           throw new Error(
             "Assessment configurations and active subject components do not match. Recalculate the draft results before finalization."
           )
+        }
+
+        const requiredBaseComponents = [
+          { code: "FIRST_TEST", name: "1st Test", maxScore: 10, weight: 10 },
+          { code: "SECOND_TEST", name: "2nd Test", maxScore: 15, weight: 15 },
+          { code: "ASSIGNMENT", name: "Assignment", maxScore: 5, weight: 5 },
+          {
+            code: "CLASS_ACTIVITIES",
+            name: "Class Activities",
+            maxScore: 10,
+            weight: 10,
+          },
+        ]
+
+        for (const component of allConfiguredComponents) {
+          if (
+            !component.isActive &&
+            (Number(component.maxScore) !== 0 ||
+              Number(component.weightPercentage) !== 0)
+          ) {
+            throw new Error(
+              `Inactive component "${component.name}" must have 0 marks and 0% weight.`
+            )
+          }
+        }
+
+        for (const subjectId of configuredBySubject.keys()) {
+          const configuration = configurations.find(
+            (item) => item.subjectId === subjectId
+          )!
+
+          const mode = configuration.objectiveExamMode
+
+          if (mode === "CUSTOM") {
+            continue
+          }
+
+          if (mode !== "CBT" && mode !== "MANUAL" && mode !== "NONE") {
+            throw new Error(
+              `Subject ID ${subjectId} has an unsupported Objective mode. Recalculate the draft results.`
+            )
+          }
+
+          const subjectComponents = allConfiguredComponents.filter(
+            (component) => component.subjectId === subjectId
+          )
+
+          const activeComponents = subjectComponents.filter(
+            (component) => component.isActive
+          )
+
+          const objectiveComponents = subjectComponents.filter(
+            (component) => component.templateComponent?.code === "Obj"
+          )
+
+          const theoryComponents = subjectComponents.filter(
+            (component) => component.templateComponent?.code === "Theory"
+          )
+
+          if (
+            objectiveComponents.length !== 1 ||
+            theoryComponents.length !== 1
+          ) {
+            throw new Error(
+              `Subject ID ${subjectId} must have exactly one Objective and one Theory component record.`
+            )
+          }
+
+          const objective = objectiveComponents[0]
+          const theory = theoryComponents[0]
+          const objectiveMarks = mode === "NONE" ? 0 : 20
+          const theoryMarks = mode === "NONE" ? 60 : 40
+
+          if (
+            mode === "NONE"
+              ? objective.isActive ||
+                Number(objective.maxScore) !== 0 ||
+                Number(objective.weightPercentage) !== 0
+              : !objective.isActive ||
+                Number(objective.maxScore) !== objectiveMarks ||
+                Number(objective.weightPercentage) !== objectiveMarks
+          ) {
+            throw new Error(
+              `Subject ID ${subjectId} has an invalid Objective allocation for ${mode} mode.`
+            )
+          }
+
+          if (
+            !theory.isActive ||
+            Number(theory.maxScore) !== theoryMarks ||
+            Number(theory.weightPercentage) !== theoryMarks
+          ) {
+            throw new Error(
+              `Subject ID ${subjectId} must have Theory allocated ${theoryMarks} marks and ${theoryMarks}% weight.`
+            )
+          }
+
+          const expectedComponents = [
+            ...requiredBaseComponents,
+            ...(mode === "NONE"
+              ? []
+              : [
+                  {
+                    code: "Obj",
+                    name: "Objective",
+                    maxScore: objectiveMarks,
+                    weight: objectiveMarks,
+                  },
+                ]),
+            {
+              code: "Theory",
+              name: "Theory",
+              maxScore: theoryMarks,
+              weight: theoryMarks,
+            },
+          ]
+
+          if (activeComponents.length !== expectedComponents.length) {
+            throw new Error(
+              `Subject ID ${subjectId} has an incorrect number of active components for ${mode} mode.`
+            )
+          }
+
+          for (const expected of expectedComponents) {
+            const matches = activeComponents.filter(
+              (component) => component.templateComponent?.code === expected.code
+            )
+
+            if (
+              matches.length !== 1 ||
+              Number(matches[0].maxScore) !== expected.maxScore ||
+              Number(matches[0].weightPercentage) !== expected.weight
+            ) {
+              throw new Error(
+                `Subject ID ${subjectId}: "${expected.name}" must have ${expected.maxScore} marks and ${expected.weight}% weight.`
+              )
+            }
+          }
+
+          const expectedCodes = new Set(
+            expectedComponents.map((component) => component.code)
+          )
+
+          const unexpected = activeComponents.find(
+            (component) =>
+              !component.templateComponent?.code ||
+              !expectedCodes.has(component.templateComponent.code)
+          )
+
+          if (unexpected) {
+            throw new Error(
+              `Subject ID ${subjectId} has unexpected active component "${unexpected.name}".`
+            )
+          }
         }
 
         const results = await tx.termResult.findMany({
@@ -313,18 +468,14 @@ export async function finalizeTermResults(
 
         // Every learner must have the same subject records.
         const expectedSubjectIds = new Set(
-          results[0].subjectResults.map(
-            (subject) => subject.subjectId
-          )
+          results[0].subjectResults.map((subject) => subject.subjectId)
         )
 
         const expectedSubjectCount = expectedSubjectIds.size
 
         const inconsistentResults = results.filter((result) => {
           const currentSubjectIds = new Set(
-            result.subjectResults.map(
-              (subject) => subject.subjectId
-            )
+            result.subjectResults.map((subject) => subject.subjectId)
           )
 
           return (
@@ -407,9 +558,10 @@ export async function finalizeTermResults(
           configuredComponents.map((component) => [component.id, component])
         )
         const expectedGrade = (percentage: number) => {
-          const matches = gradingScales.filter((scale) =>
-            percentage >= Number(scale.minPercentage) &&
-            percentage <= Number(scale.maxPercentage)
+          const matches = gradingScales.filter(
+            (scale) =>
+              percentage >= Number(scale.minPercentage) &&
+              percentage <= Number(scale.maxPercentage)
           )
           if (matches.length !== 1) {
             throw new Error(
@@ -423,12 +575,19 @@ export async function finalizeTermResults(
           const percentages = result.subjectResults.map((subject) =>
             Number(subject.percentage)
           )
-          const totalScore = round2(percentages.reduce((sum, value) => sum + value, 0))
+          const totalScore = round2(
+            percentages.reduce((sum, value) => sum + value, 0)
+          )
           const totalPossible = percentages.length * 100
           const averagePercentage = round2(
             totalPossible > 0 ? (totalScore / totalPossible) * 100 : 0
           )
-          return { id: result.studentId, totalScore, totalPossible, averagePercentage }
+          return {
+            id: result.studentId,
+            totalScore,
+            totalPossible,
+            averagePercentage,
+          }
         })
         const sortedOverall = [...learnerOverallScores].sort(
           (a, b) => b.averagePercentage - a.averagePercentage
@@ -439,12 +598,17 @@ export async function finalizeTermResults(
             (item) => item.id === result.studentId
           )!
           const expectedPosition =
-            sortedOverall.filter((item) => item.averagePercentage > overall.averagePercentage).length + 1
+            sortedOverall.filter(
+              (item) => item.averagePercentage > overall.averagePercentage
+            ).length + 1
 
           if (
             !closeEnough(Number(result.totalScore), overall.totalScore) ||
             !closeEnough(Number(result.totalPossible), overall.totalPossible) ||
-            !closeEnough(Number(result.averagePercentage), overall.averagePercentage) ||
+            !closeEnough(
+              Number(result.averagePercentage),
+              overall.averagePercentage
+            ) ||
             result.position !== expectedPosition ||
             result.classPopulation !== students.length
           ) {
@@ -464,7 +628,8 @@ export async function finalizeTermResults(
             const highest = Math.max(...subjectScores.map((item) => item.score))
             const lowest = Math.min(...subjectScores.map((item) => item.score))
             const average = round2(
-              subjectScores.reduce((sum, item) => sum + item.score, 0) / subjectScores.length
+              subjectScores.reduce((sum, item) => sum + item.score, 0) /
+                subjectScores.length
             )
             const position =
               subjectScores.filter((item) => item.score > ownScore).length + 1
@@ -482,7 +647,10 @@ export async function finalizeTermResults(
             }
 
             const grade = expectedGrade(ownScore)
-            if (subject.grade !== grade.grade || subject.remark !== grade.remark) {
+            if (
+              subject.grade !== grade.grade ||
+              subject.remark !== grade.remark
+            ) {
               throw new Error(
                 `Learner ID ${result.studentId} has a grade or remark that does not match the school's grading scale in subject ID ${subject.subjectId}. Recalculate the draft results before finalization.`
               )
@@ -491,11 +659,14 @@ export async function finalizeTermResults(
             const snapshots = subject.componentResults
             let calculatedPercentage = 0
             for (const snapshot of snapshots) {
-              const configured = snapshot.assessmentComponentId === null
-                ? undefined
-                : expectedComponentById.get(snapshot.assessmentComponentId)
+              const configured =
+                snapshot.assessmentComponentId === null
+                  ? undefined
+                  : expectedComponentById.get(snapshot.assessmentComponentId)
               if (!configured) {
-                throw new Error("A draft component no longer matches the active assessment configuration. Recalculate before finalization.")
+                throw new Error(
+                  "A draft component no longer matches the active assessment configuration. Recalculate before finalization."
+                )
               }
               const maxScore = Number(configured.maxScore)
               const weight = Number(configured.weightPercentage)
@@ -506,9 +677,14 @@ export async function finalizeTermResults(
                 snapshot.componentName !== configured.name ||
                 !closeEnough(Number(snapshot.maxScore), maxScore) ||
                 !closeEnough(Number(snapshot.weightPercentage), weight) ||
-                !Number.isFinite(earned) || earned < 0 || earned > maxScore ||
+                !Number.isFinite(earned) ||
+                earned < 0 ||
+                earned > maxScore ||
                 !closeEnough(Number(snapshot.allocatedMarks), maxScore) ||
-                !closeEnough(Number(snapshot.normalizedScore), round2(earned)) ||
+                !closeEnough(
+                  Number(snapshot.normalizedScore),
+                  round2(earned)
+                ) ||
                 !closeEnough(Number(snapshot.weightedScore), round2(weighted))
               ) {
                 throw new Error(
@@ -556,13 +732,11 @@ export async function finalizeTermResults(
           data: {
             userId,
             schoolId,
-            actorName:
-              session.user.name ?? "School Administrator",
+            actorName: session.user.name ?? "School Administrator",
             actorRole: "SCHOOL_ADMIN",
             action: "UPDATE",
             entity: "TERM_RESULT",
-            entityId:
-              `${input.classId}-${input.sessionId}-${input.termId}`,
+            entityId: `${input.classId}-${input.sessionId}-${input.termId}`,
             description:
               `Finalized term results for ${schoolClass.name}, ` +
               `${academicSession.name}, ${academicTerm.name}.`,
@@ -585,8 +759,7 @@ export async function finalizeTermResults(
         }
       },
       {
-        isolationLevel:
-          Prisma.TransactionIsolationLevel.Serializable,
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
         maxWait: 30000,
         timeout: 120000,
       }
@@ -599,8 +772,7 @@ export async function finalizeTermResults(
     return {
       success: true,
       ...summary,
-      message:
-        `Term results finalized successfully for ${summary.studentCount} students.`,
+      message: `Term results finalized successfully for ${summary.studentCount} students.`,
     }
   } catch (error) {
     console.error("Finalize term results error:", error)

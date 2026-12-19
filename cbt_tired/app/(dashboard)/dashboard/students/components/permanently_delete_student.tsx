@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useTransition } from "react"
@@ -36,10 +35,7 @@ export default function PermanentlyDeleteStudent({
     setMessage("")
 
     startTransition(async () => {
-      const result = await permanentlyDeleteStudent(
-        studentId,
-        confirmation
-      )
+      const result = await permanentlyDeleteStudent(studentId, confirmation)
 
       setMessage(result.message)
 
@@ -75,16 +71,14 @@ export default function PermanentlyDeleteStudent({
       </button>
 
       {isOpen && (
-        <div className="min-w-64 max-w-80 space-y-3 rounded-lg border border-destructive/40 p-3">
+        <div className="max-w-80 min-w-64 space-y-3 rounded-lg border border-destructive/40 p-3">
           <div>
-            <p className="text-sm font-semibold">
-              Permanent deletion
-            </p>
+            <p className="text-sm font-semibold">Permanent deletion</p>
 
             <p className="mt-1 text-xs text-muted-foreground">
-              This permanently removes {studentName} and their
-              academic records. Parent accounts and school
-              examination definitions will be preserved.
+              This permanently removes {studentName} and their academic records.
+              Parent accounts and school examination definitions will be
+              preserved.
             </p>
           </div>
 
@@ -96,9 +90,7 @@ export default function PermanentlyDeleteStudent({
               Type the admission number:
             </label>
 
-            <p className="break-all text-xs font-semibold">
-              {admissionNo}
-            </p>
+            <p className="text-xs font-semibold break-all">{admissionNo}</p>
 
             <input
               id={`confirm-admission-${studentId}`}
@@ -114,9 +106,7 @@ export default function PermanentlyDeleteStudent({
             <button
               type="button"
               onClick={handleDelete}
-              disabled={
-                isPending || confirmation !== admissionNo
-              }
+              disabled={isPending || confirmation !== admissionNo}
               className="rounded-md bg-destructive px-3 py-2 text-xs font-medium text-destructive-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isPending ? "Deleting..." : "Confirm Permanent Deletion"}
@@ -139,9 +129,7 @@ export default function PermanentlyDeleteStudent({
       )}
 
       {message && (
-        <p className="max-w-80 text-xs text-muted-foreground">
-          {message}
-        </p>
+        <p className="max-w-80 text-xs text-muted-foreground">{message}</p>
       )}
     </div>
   )

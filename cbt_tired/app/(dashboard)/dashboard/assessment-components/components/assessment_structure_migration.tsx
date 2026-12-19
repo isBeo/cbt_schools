@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useTransition } from "react"
@@ -21,10 +20,7 @@ export default function AssessmentStructureMigration({
   const [success, setSuccess] = useState(false)
 
   const canMigrate =
-    Boolean(sessionName) &&
-    Boolean(termName) &&
-    confirmed &&
-    !isPending
+    Boolean(sessionName) && Boolean(termName) && confirmed && !isPending
 
   function handleMigration() {
     if (!canMigrate) return
@@ -40,8 +36,7 @@ export default function AssessmentStructureMigration({
 
     startTransition(async () => {
       try {
-        const result =
-          await migrateAssessmentComponentsToObjectiveTheory()
+        const result = await migrateAssessmentComponentsToObjectiveTheory()
 
         setMessage(result.message)
         setSuccess(result.success)
@@ -65,16 +60,14 @@ export default function AssessmentStructureMigration({
           Assessment Structure Migration
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Safely separate the existing Examination component into
-          Objective and Theory while preserving existing CBT examination
-          records and their component links.
+          Safely separate the existing Examination component into Objective and
+          Theory while preserving existing CBT examination records and their
+          component links.
         </p>
       </div>
 
       <div className="rounded-lg bg-muted/50 p-4">
-        <p className="text-sm font-medium">
-          Academic period
-        </p>
+        <p className="text-sm font-medium">Academic period</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {sessionName && termName
             ? `${sessionName} · ${termName}`
@@ -83,9 +76,7 @@ export default function AssessmentStructureMigration({
       </div>
 
       <div className="space-y-3">
-        <h3 className="text-sm font-semibold">
-          Existing structure
-        </h3>
+        <h3 className="text-sm font-semibold">Existing structure</h3>
 
         <div className="grid gap-2 sm:grid-cols-2">
           {[
@@ -95,14 +86,9 @@ export default function AssessmentStructureMigration({
             ["Class Activities", "10 marks · 10%"],
             ["Examination", "60 marks · 60%"],
           ].map(([name, details]) => (
-            <div
-              key={name}
-              className="rounded-lg border p-3"
-            >
+            <div key={name} className="rounded-lg border p-3">
               <p className="text-sm font-medium">{name}</p>
-              <p className="text-xs text-muted-foreground">
-                {details}
-              </p>
+              <p className="text-xs text-muted-foreground">{details}</p>
             </div>
           ))}
         </div>
@@ -113,9 +99,7 @@ export default function AssessmentStructureMigration({
           </span>
         </div>
 
-        <h3 className="text-sm font-semibold">
-          New structure
-        </h3>
+        <h3 className="text-sm font-semibold">New structure</h3>
 
         <div className="grid gap-2 sm:grid-cols-2">
           {[
@@ -126,45 +110,32 @@ export default function AssessmentStructureMigration({
             ["Objective", "20 marks · 20%"],
             ["Theory", "40 marks · 40%"],
           ].map(([name, details]) => (
-            <div
-              key={name}
-              className="rounded-lg border p-3"
-            >
+            <div key={name} className="rounded-lg border p-3">
               <p className="text-sm font-medium">{name}</p>
-              <p className="text-xs text-muted-foreground">
-                {details}
-              </p>
+              <p className="text-xs text-muted-foreground">{details}</p>
             </div>
           ))}
         </div>
       </div>
 
       <div className="space-y-2 rounded-lg border p-4">
-        <h3 className="text-sm font-semibold">
-          What this migration does
-        </h3>
+        <h3 className="text-sm font-semibold">What this migration does</h3>
 
         <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
           <li>
-            Updates the 77 existing Examination components into
-            Objective components.
+            Updates the 77 existing Examination components into Objective
+            components.
           </li>
+          <li>Preserves their existing database IDs and CBT links.</li>
+          <li>Creates 77 new Theory components.</li>
           <li>
-            Preserves their existing database IDs and CBT links.
+            Preserves all existing CBT examinations, questions, attempts,
+            answers and scores.
           </li>
+          <li>Records the migration in the audit log.</li>
           <li>
-            Creates 77 new Theory components.
-          </li>
-          <li>
-            Preserves all existing CBT examinations, questions,
-            attempts, answers and scores.
-          </li>
-          <li>
-            Records the migration in the audit log.
-          </li>
-          <li>
-            Cancels automatically if the database no longer matches
-            the verified migration conditions.
+            Cancels automatically if the database no longer matches the verified
+            migration conditions.
           </li>
         </ul>
 
@@ -182,8 +153,8 @@ export default function AssessmentStructureMigration({
           className="mt-1 size-4 rounded border-input"
         />
         <span>
-          I have reviewed the changes and authorise the migration
-          for this current academic term.
+          I have reviewed the changes and authorise the migration for this
+          current academic term.
         </span>
       </label>
 

@@ -1,4 +1,3 @@
-
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import ResultTable from "./components/result_table"
@@ -15,21 +14,13 @@ type ResultsPageProps = {
   }>
 }
 
-export default async function ResultsPage({
-  searchParams,
-}: ResultsPageProps) {
-  const {
-    classId,
-    subjectId,
-    examId,
-    termSubjectId,
-  } = await searchParams
+export default async function ResultsPage({ searchParams }: ResultsPageProps) {
+  const { classId, subjectId, examId, termSubjectId } = await searchParams
 
   const session = await auth()
 
   const isSchoolAdmin =
-    session?.user?.role === "SCHOOL_ADMIN" &&
-    Boolean(session.user.schoolId)
+    session?.user?.role === "SCHOOL_ADMIN" && Boolean(session.user.schoolId)
 
   let classes: { id: number; name: string }[] = []
 
@@ -86,9 +77,7 @@ export default async function ResultsPage({
     <div className="space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold">
-            Results Management
-          </h1>
+          <h1 className="text-3xl font-bold">Results Management</h1>
 
           <p className="text-muted-foreground">
             Review examination performance and calculated student term results.
@@ -113,30 +102,22 @@ export default async function ResultsPage({
       {isSchoolAdmin && (
         <section className="space-y-4">
           <div>
-            <h2 className="text-xl font-semibold">
-              Draft Term Results
-            </h2>
+            <h2 className="text-xl font-semibold">Draft Term Results</h2>
 
             <p className="text-sm text-muted-foreground">
-              Review calculated subject scores, assessment components,
-              grades and class positions before finalization.
+              Review calculated subject scores, assessment components, grades
+              and class positions before finalization.
             </p>
 
             <p className="mt-1 text-sm font-medium">
-              Session: {currentSession?.name ?? "Not configured"} ·
-              Term: {currentTerm?.name ?? "Not configured"}
+              Session: {currentSession?.name ?? "Not configured"} · Term:{" "}
+              {currentTerm?.name ?? "Not configured"}
             </p>
           </div>
 
-          <form
-            method="GET"
-            className="flex flex-wrap items-end gap-3"
-          >
+          <form method="GET" className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1">
-              <label
-                htmlFor="classId"
-                className="text-sm font-medium"
-              >
+              <label htmlFor="classId" className="text-sm font-medium">
                 Select class
               </label>
 
@@ -175,9 +156,7 @@ export default async function ResultsPage({
 
       <section className="space-y-4">
         <div>
-          <h2 className="text-xl font-semibold">
-            Examination Results
-          </h2>
+          <h2 className="text-xl font-semibold">Examination Results</h2>
 
           <p className="text-sm text-muted-foreground">
             Individual student results from CBT examinations.

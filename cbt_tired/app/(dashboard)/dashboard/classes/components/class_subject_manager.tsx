@@ -23,13 +23,14 @@ export function ClassSubjectManager({
   const [message, setMessage] = useState("")
   const [isPending, startTransition] = useTransition()
 
-  const assigned = classId && subjectId
-    ? assignments.some(
-        (item) =>
-          item.classId === Number(classId) &&
-          item.subjectId === Number(subjectId)
-      )
-    : false
+  const assigned =
+    classId && subjectId
+      ? assignments.some(
+          (item) =>
+            item.classId === Number(classId) &&
+            item.subjectId === Number(subjectId)
+        )
+      : false
 
   function handleAssign() {
     if (!classId || !subjectId) {
@@ -110,7 +111,11 @@ export function ClassSubjectManager({
             disabled={isPending || !classId || !subjectId || assigned}
             className="h-10 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isPending ? "Assigning..." : assigned ? "Already assigned" : "Assign subject"}
+            {isPending
+              ? "Assigning..."
+              : assigned
+                ? "Already assigned"
+                : "Assign subject"}
           </button>
         </div>
       )}

@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useTransition } from "react"
@@ -20,11 +19,7 @@ type Student = {
   }
 }
 
-export default function StudentsTable({
-  students,
-}: {
-  students: Student[]
-}) {
+export default function StudentsTable({ students }: { students: Student[] }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [uploadingId, setUploadingId] = useState<number | null>(null)
@@ -65,9 +60,7 @@ export default function StudentsTable({
 
   return (
     <div className="space-y-3">
-      {message && (
-        <p className="text-sm text-muted-foreground">{message}</p>
-      )}
+      {message && <p className="text-sm text-muted-foreground">{message}</p>}
 
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full text-left text-sm">
@@ -128,9 +121,7 @@ export default function StudentsTable({
                   {student.firstName} {student.lastName}
                 </td>
 
-                <td className="px-4 py-3">
-                  {student.admissionNo ?? "—"}
-                </td>
+                <td className="px-4 py-3">{student.admissionNo ?? "—"}</td>
 
                 <td className="px-4 py-3">{student.class.name}</td>
                 <td className="px-4 py-3">{student.gender ?? "—"}</td>

@@ -1,4 +1,3 @@
-
 import Link from "next/link"
 import { getManualExamForScoreEntry } from "@/app/actions/manual-exam"
 import { redirect, notFound } from "next/navigation"
@@ -10,9 +9,7 @@ type Props = {
   }>
 }
 
-export default async function ManualExamScoreEntryPage({
-  params,
-}: Props) {
+export default async function ManualExamScoreEntryPage({ params }: Props) {
   const { examId } = await params
   const id = Number(examId)
 
@@ -37,12 +34,8 @@ export default async function ManualExamScoreEntryPage({
         </Link>
 
         <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-6">
-          <h1 className="text-xl font-semibold">
-            Unable to Open Examination
-          </h1>
-          <p className="mt-3 text-sm text-muted-foreground">
-            {result.message}
-          </p>
+          <h1 className="text-xl font-semibold">Unable to Open Examination</h1>
+          <p className="mt-3 text-sm text-muted-foreground">{result.message}</p>
         </div>
       </div>
     )

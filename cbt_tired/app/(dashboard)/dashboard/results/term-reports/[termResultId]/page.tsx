@@ -1,4 +1,3 @@
-
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { notFound, redirect } from "next/navigation"
@@ -10,12 +9,17 @@ type PageProps = {
   }>
 }
 
+type ReportColumn = {
+  key: string
+  label: string
+  sortOrder: number
+  weight: number | null
+}
+
 const formatScore = (value: unknown) => {
   const number = Number(value ?? 0)
 
-  return Number.isFinite(number)
-    ? number.toFixed(1).replace(/\.0$/, "")
-    : "0"
+  return Number.isFinite(number) ? number.toFixed(1).replace(/\.0$/, "") : "0"
 }
 
 const ordinal = (position: number | null) => {
@@ -39,9 +43,48 @@ const ordinal = (position: number | null) => {
   }
 }
 
-export default async function TermReportPage({
-  params,
-}: PageProps) {
+const getColumnKey = (code: string | null, name: string) => {
+  if (code === "Obj" || code === "Theory") {
+    return "EXAM"
+  }
+
+  switch (code) {
+    case "FIRST_TEST":
+    case "SECOND_TEST":
+    case "ASSIGNMENT":
+    case "CLASS_ACTIVITIES":
+      return code
+    default:
+      return `CUSTOM:${name.trim().toLowerCase()}`
+  }
+}
+
+const getColumnLabel = (key: string, fallbackName: string) => {
+  switch (key) {
+    case "FIRST_TEST":
+      return "Test 1"
+    case "SECOND_TEST":
+      return "Test 2"
+    case "ASSIGNMENT":
+      return "Assignment"
+    case "CLASS_ACTIVITIES":
+      return "Class Activities"
+    case "EXAM":
+      return "Exam"
+    default:
+      return fallbackName
+  }
+}
+
+const standardColumnOrder: Record<string, number> = {
+  FIRST_TEST: 1,
+  SECOND_TEST: 2,
+  ASSIGNMENT: 3,
+  CLASS_ACTIVITIES: 4,
+  EXAM: 5,
+}
+
+export default async function TermReportPage({ params }: PageProps) {
   const session = await auth()
 
   if (
@@ -56,10 +99,7 @@ export default async function TermReportPage({
   const termResultId = Number(rawId)
   const schoolId = Number(session.user.schoolId)
 
-  if (
-    !Number.isInteger(termResultId) ||
-    termResultId <= 0
-  ) {
+  if (!Number.isInteger(termResultId) || termResultId <= 0) {
     notFound()
   }
 
@@ -78,14 +118,14 @@ export default async function TermReportPage({
         },
       },
       student: {
-  select: {
-    firstName: true,
-    lastName: true,
-    admissionNo: true,
-    gender: true,
-    photoUrl: true,
-  },
-},
+        select: {
+          firstName: true,
+          lastName: true,
+          admissionNo: true,
+          gender: true,
+          photoUrl: true,
+        },
+      },
       class: {
         select: {
           name: true,
@@ -110,15 +150,7 @@ export default async function TermReportPage({
               name: true,
             },
           },
-          componentResults: {
-            include: {
-              assessmentComponent: {
-                select: {
-                  sortOrder: true,
-                },
-              },
-            },
-          },
+          componentResults: true,
         },
       },
     },
@@ -128,373 +160,445 @@ export default async function TermReportPage({
     notFound()
   }
 
-  const classResults = await prisma.termResult.findMany({
-    where: {
-      schoolId,
-      classId: result.classId,
-      sessionId: result.sessionId,
-      termId: result.termId,
-    },
-    select: {
-      averagePercentage: true,
-    },
-  })
+  const subjectIds = result.subjectResults.map((item) => item.subject.id)
+
+  const [activeComponents, gradingScale, classResults] = await Promise.all([
+    prisma.assessmentComponent.findMany({
+      where: {
+        schoolId,
+        classId: result.classId,
+        sessionId: result.sessionId,
+        termId: result.termId,
+        subjectId: {
+          in: subjectIds,
+        },
+        isActive: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        subjectId: true,
+        sortOrder: true,
+        maxScore: true,
+        weightPercentage: true,
+        templateComponent: {
+          select: {
+            code: true,
+          },
+        },
+      },
+      orderBy: {
+        sortOrder: "asc",
+      },
+    }),
+
+    prisma.gradingScale.findMany({
+      where: {
+        schoolId,
+      },
+      orderBy: {
+        sortOrder: "asc",
+      },
+      select: {
+        grade: true,
+        minPercentage: true,
+        maxPercentage: true,
+        remark: true,
+      },
+    }),
+
+    prisma.termResult.findMany({
+      where: {
+        schoolId,
+        classId: result.classId,
+        sessionId: result.sessionId,
+        termId: result.termId,
+      },
+      select: {
+        averagePercentage: true,
+      },
+    }),
+  ])
+
+  const learnerName =
+    `${result.student.firstName} ${result.student.lastName}`.trim()
+
+  const subjects = [...result.subjectResults].sort((a, b) =>
+    a.subject.name.localeCompare(b.subject.name)
+  )
+
+  const activeComponentById = new Map(
+    activeComponents.map((component) => [component.id, component])
+  )
+
+  // Build report columns from active components only.
+  const columnMap = new Map<
+    string,
+    {
+      key: string
+      label: string
+      sortOrder: number
+      weights: number[]
+    }
+  >()
+
+  for (const component of activeComponents) {
+    const code = component.templateComponent?.code ?? null
+    const key = getColumnKey(code, component.name)
+
+    const existing = columnMap.get(key)
+
+    if (existing) {
+      existing.weights.push(Number(component.weightPercentage))
+    } else {
+      columnMap.set(key, {
+        key,
+        label: getColumnLabel(key, component.name),
+        sortOrder: standardColumnOrder[key] ?? 100 + component.sortOrder,
+        weights: [Number(component.weightPercentage)],
+      })
+    }
+  }
+
+  const columns: ReportColumn[] = [...columnMap.values()]
+    .map((column) => {
+      const distinctWeights = new Set(
+        column.weights.map((weight) => Number(weight.toFixed(2)))
+      )
+
+      return {
+        key: column.key,
+        label: column.label,
+        sortOrder: column.sortOrder,
+        weight: distinctWeights.size === 1 ? [...distinctWeights][0] : null,
+      }
+    })
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.label.localeCompare(b.label))
 
   const classAverage =
     classResults.length > 0
       ? classResults.reduce(
-          (total, item) =>
-            total + Number(item.averagePercentage),
+          (total, item) => total + Number(item.averagePercentage),
           0
         ) / classResults.length
       : 0
-
-  const subjects = [...result.subjectResults].sort(
-    (a, b) => a.subject.name.localeCompare(b.subject.name)
-  )
-
-  // Build assessment columns from saved component records.
-  const componentMap = new Map<
-    string,
-    {
-      name: string
-      maxScore: number
-      weight: number
-      sortOrder: number
-    }
-  >()
-
-  for (const subject of subjects) {
-    for (const component of subject.componentResults) {
-      const existing = componentMap.get(component.componentName)
-
-      if (!existing) {
-        componentMap.set(component.componentName, {
-          name: component.componentName,
-          maxScore: Number(component.maxScore),
-          weight: Number(component.weightPercentage),
-          sortOrder:
-            component.assessmentComponent?.sortOrder ?? 999,
-        })
-      }
-    }
-  }
-
-  const components = [...componentMap.values()].sort(
-    (a, b) =>
-      a.sortOrder - b.sortOrder ||
-      a.name.localeCompare(b.name)
-  )
 
   const totalObtained = Number(result.totalScore)
   const totalObtainable = Number(result.totalPossible)
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 py-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+    <main className="report-page mx-auto max-w-7xl space-y-5 py-6">
+      <div className="report-toolbar flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div>
-          <h1 className="text-2xl font-bold">
-            Student Term Report
-          </h1>
-
-          <p className="text-sm text-muted-foreground">
-            {result.student.firstName} {result.student.lastName}
-          </p>
+          <h1 className="text-2xl font-bold">Learner Term Report</h1>
+          <p className="text-sm text-muted-foreground">{learnerName}</p>
         </div>
 
         <PrintReportButton />
       </div>
 
-      <article className="report-sheet space-y-6 rounded-lg border bg-white p-6 text-black shadow-sm sm:p-10">
-        {/* School heading and logo */}
-      
-{/* School heading, logo and student passport */}
-<header className="border-b-2 border-black pb-5 text-center">
-  <div className="grid grid-cols-[80px_1fr_80px] items-center gap-3">
-    {/* School logo — left */}
-    <div className="flex items-center justify-center">
-      {result.school.logoUrl ? (
-        <img
-          src={result.school.logoUrl}
-          alt={`${result.school.name} logo`}
-          className="h-20 w-20 object-contain"
-        />
-      ) : (
-        <div className="h-20 w-20" />
-      )}
-    </div>
+      <article className="report-document">
+        {/* PAGE ONE: ACADEMIC REPORT */}
+        <section className="report-paper report-page-one">
+          <header className="report-header">
+            <div className="report-header-grid">
+              <div className="report-logo">
+                {result.school.logoUrl ? (
+                  <img
+                    src={result.school.logoUrl}
+                    alt={`${result.school.name} logo`}
+                  />
+                ) : (
+                  <div className="report-logo-empty" />
+                )}
+              </div>
 
-    {/* School details — centre */}
-    <div>
-      <h1 className="text-2xl font-bold uppercase tracking-wide">
-        {result.school.name}
-      </h1>
+              <div className="report-school-identity">
+                <h1>{result.school.name}</h1>
 
-      {result.school.address && (
-        <p className="mt-1 text-sm">
-          {result.school.address}
-        </p>
-      )}
+                {result.school.address && <p>{result.school.address}</p>}
 
-      {result.school.code && (
-        <p className="mt-1 text-xs">
-          School Code: {result.school.code}
-        </p>
-      )}
-    </div>
+                {result.school.code && <p>School Code: {result.school.code}</p>}
 
-    {/* Student passport — right */}
-    <div className="flex items-center justify-center">
-      {result.student.photoUrl ? (
-        <img
-          src={result.student.photoUrl}
-          alt={`${result.student.firstName} ${result.student.lastName}`}
-          className="h-20 w-20 rounded border border-gray-400 object-cover"
-        />
-      ) : (
-        <div className="flex h-20 w-20 items-center justify-center border border-dashed border-gray-400 text-center text-[10px] text-gray-500">
-          No Photo
-        </div>
-      )}
-    </div>
-  </div>
+                <div className="report-title">LEARNER ACADEMIC REPORT</div>
+              </div>
 
-  <h2 className="mt-5 text-lg font-bold uppercase">
-    Student Academic Record for the Term
-  </h2>
-</header>
+              <div className="report-passport">
+                {result.student.photoUrl ? (
+                  <img
+                    src={result.student.photoUrl}
+                    alt={`${learnerName} passport photograph`}
+                  />
+                ) : (
+                  <div className="report-passport-empty">
+                    PASSPORT
+                    <br />
+                    PHOTOGRAPH
+                  </div>
+                )}
+              </div>
+            </div>
+          </header>
 
+          <section className="report-learner-panel">
+            <div className="report-panel-heading">LEARNER INFORMATION</div>
 
-        {/* Student information */}
-        {/* Student information and passport photograph */}
-<section className="grid grid-cols-1 gap-5 sm:grid-cols-[1fr_120px]">
-  <div className="grid grid-cols-1 gap-x-10 gap-y-3 text-sm sm:grid-cols-2">
-    <p>
-      <strong>Name of Student:</strong>{" "}
-      {result.student.firstName} {result.student.lastName}
-    </p>
+            <div className="report-information-grid">
+              <p>
+                <span>Name of Learner</span>
+                <strong>{learnerName}</strong>
+              </p>
 
-    <p>
-      <strong>Admission Number:</strong>{" "}
-      {result.student.admissionNo ?? "—"}
-    </p>
+              <p>
+                <span>Admission Number</span>
+                <strong>{result.student.admissionNo ?? "—"}</strong>
+              </p>
 
-    <p>
-      <strong>Academic Session:</strong>{" "}
-      {result.session.name}
-    </p>
+              <p>
+                <span>Academic Session</span>
+                <strong>{result.session.name}</strong>
+              </p>
 
-    <p>
-      <strong>Term:</strong> {result.term.name}
-    </p>
+              <p>
+                <span>Term</span>
+                <strong>{result.term.name}</strong>
+              </p>
 
-    <p>
-      <strong>Class:</strong> {result.class.name}
-    </p>
+              <p>
+                <span>Class</span>
+                <strong>{result.class.name}</strong>
+              </p>
 
-    <p>
-      <strong>Gender:</strong>{" "}
-      {result.student.gender ?? "—"}
-    </p>
+              <p>
+                <span>Gender</span>
+                <strong>{result.student.gender ?? "—"}</strong>
+              </p>
 
-    <p>
-      <strong>Position in Class:</strong>{" "}
-      {ordinal(result.position)}
-    </p>
+              <p>
+                <span>Position in Class</span>
+                <strong>{ordinal(result.position)}</strong>
+              </p>
 
-    <p>
-      <strong>Population in Class:</strong>{" "}
-      {result.classPopulation}
-    </p>
+              <p>
+                <span>Learner Population</span>
+                <strong>{result.classPopulation}</strong>
+              </p>
+            </div>
+          </section>
 
-    <p>
-      <strong>Total Marks Obtained:</strong>{" "}
-      {formatScore(totalObtained)}
-    </p>
+          <section className="report-stat-grid">
+            <div className="report-stat report-stat-primary">
+              <span>LEARNER AVERAGE</span>
+              <strong>{formatScore(result.averagePercentage)}%</strong>
+            </div>
 
-    <p>
-      <strong>Total Marks Obtainable:</strong>{" "}
-      {formatScore(totalObtainable)}
-    </p>
+            <div className="report-stat">
+              <span>CLASS POSITION</span>
+              <strong>{ordinal(result.position)}</strong>
+            </div>
 
-    <p>
-      <strong>Child Average:</strong>{" "}
-      {formatScore(result.averagePercentage)}%
-    </p>
+            <div className="report-stat">
+              <span>CLASS AVERAGE</span>
+              <strong>{formatScore(classAverage)}%</strong>
+            </div>
 
-    <p>
-      <strong>Class Average:</strong>{" "}
-      {formatScore(classAverage)}%
-    </p>
-  </div>
+            <div className="report-stat">
+              <span>TOTAL MARKS</span>
+              <strong>
+                {formatScore(totalObtained)} / {formatScore(totalObtainable)}
+              </strong>
+            </div>
+          </section>
 
-  <div className="flex justify-center sm:justify-end">
-    {result.student.photoUrl ? (
-      <img
-        src={result.student.photoUrl}
-        alt={`${result.student.firstName} ${result.student.lastName}`}
-        className="h-32 w-28 rounded border border-gray-400 object-cover"
-      />
-    ) : (
-      <div className="flex h-32 w-28 items-center justify-center border border-dashed border-gray-400 text-center text-xs text-gray-500">
-        No Passport Photo
-      </div>
-    )}
-  </div>
-</section>
+          <section className="report-performance">
+            <div className="report-section-heading">ACADEMIC PERFORMANCE</div>
 
-        {/* Subject performance */}
-        <section>
-          <h3 className="mb-3 text-base font-bold uppercase">
-            Academic Performance
-          </h3>
-
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs">
+            <table className="report-table">
               <thead>
-                <tr className="bg-gray-100">
-                  <th className="border border-black p-2 text-left">
-                    Subject
-                  </th>
+                <tr>
+                  <th className="report-subject-heading">SUBJECT</th>
 
-                  {components.map((component) => (
-                    <th
-                      key={component.name}
-                      className="border border-black p-2 text-center"
-                    >
-                      <div>{component.name}</div>
-                      <div className="mt-1 font-normal">
-                        ({formatScore(component.weight)}%)
-                      </div>
+                  {columns.map((column) => (
+                    <th key={column.key}>
+                      {column.label}
+                      {column.weight !== null && (
+                        <small>{formatScore(column.weight)}%</small>
+                      )}
                     </th>
                   ))}
 
-                  <th className="border border-black p-2">
-                    Total
-                  </th>
-
-                  <th className="border border-black p-2">
-                    Grade
-                  </th>
-
-                  <th className="border border-black p-2">
-                    Position
-                  </th>
-
-                  <th className="border border-black p-2">
-                    Highest
-                  </th>
-
-                  <th className="border border-black p-2">
-                    Lowest
-                  </th>
-
-                  <th className="border border-black p-2">
-                    Average
-                  </th>
+                  <th>Total</th>
+                  <th>Grade</th>
+                  <th>Position</th>
+                  <th>Highest</th>
+                  <th>Lowest</th>
+                  <th>Average</th>
                 </tr>
               </thead>
 
               <tbody>
-                {subjects.map((subject) => (
-                  <tr key={subject.id}>
-                    <td className="border border-black p-2 font-medium">
-                      {subject.subject.name}
-                    </td>
+                {subjects.map((subject) => {
+                  const validComponentResults = subject.componentResults.filter(
+                    (item) =>
+                      item.assessmentComponentId !== null &&
+                      activeComponentById.has(item.assessmentComponentId)
+                  )
 
-                    {components.map((component) => {
-                      const score = subject.componentResults.find(
-                        (item) =>
-                          item.componentName === component.name
-                      )
+                  return (
+                    <tr key={subject.id}>
+                      <td className="report-subject-name">
+                        {subject.subject.name}
+                      </td>
 
-                      return (
-                        <td
-                          key={component.name}
-                          className="border border-black p-2 text-center"
-                        >
-                          {score
-                            ? formatScore(score.earnedMarks)
-                            : "—"}
-                        </td>
-                      )
-                    })}
+                      {columns.map((column) => {
+                        const matchingResults = validComponentResults.filter(
+                          (item) => {
+                            const component = activeComponentById.get(
+                              item.assessmentComponentId!
+                            )
 
-                    <td className="border border-black p-2 text-center font-semibold">
-                      {formatScore(subject.totalScore)}
-                    </td>
+                            if (!component) return false
 
-                    <td className="border border-black p-2 text-center font-bold">
-                      {subject.grade}
-                    </td>
+                            return (
+                              getColumnKey(
+                                component.templateComponent?.code ?? null,
+                                component.name
+                              ) === column.key
+                            )
+                          }
+                        )
 
-                    <td className="border border-black p-2 text-center">
-                      {ordinal(subject.position)}
-                    </td>
+                        const earnedMarks = matchingResults.reduce(
+                          (total, item) => total + Number(item.earnedMarks),
+                          0
+                        )
 
-                    <td className="border border-black p-2 text-center">
-                      {formatScore(subject.highestScore)}
-                    </td>
+                        return (
+                          <td key={column.key}>
+                            {matchingResults.length > 0
+                              ? formatScore(earnedMarks)
+                              : "—"}
+                          </td>
+                        )
+                      })}
 
-                    <td className="border border-black p-2 text-center">
-                      {formatScore(subject.lowestScore)}
-                    </td>
+                      <td className="report-total-cell">
+                        {formatScore(subject.totalScore)}
+                      </td>
 
-                    <td className="border border-black p-2 text-center">
-                      {formatScore(subject.classAverage)}
-                    </td>
-                  </tr>
-                ))}
+                      <td className="report-grade-cell">{subject.grade}</td>
+
+                      <td>{ordinal(subject.position)}</td>
+                      <td>{formatScore(subject.highestScore)}</td>
+                      <td>{formatScore(subject.lowestScore)}</td>
+                      <td>{formatScore(subject.classAverage)}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
+
+            <p className="report-table-note">
+              Assessment columns show earned marks. Objective and Theory are
+              combined under Exam. Inactive components are not displayed.
+            </p>
+          </section>
+
+          <div className="report-result-status">
+            <span>
+              <strong>Result Status:</strong>{" "}
+              {result.status === "FINALIZED"
+                ? "FINALIZED"
+                : "DRAFT — NOT AN OFFICIAL RESULT"}
+            </span>
+
+            {result.finalizedAt && (
+              <span>
+                <strong>Finalized:</strong>{" "}
+                {result.finalizedAt.toLocaleDateString()}
+              </span>
+            )}
           </div>
 
-          <p className="mt-2 text-xs text-gray-600">
-            Assessment columns display earned marks. Their weight
-            percentages are shown in the column headings.
-          </p>
+          <footer className="report-footer">
+            {result.school.name} · {result.session.name} · {result.term.name}
+          </footer>
         </section>
 
-        {/* Result status */}
-        <section className="flex flex-wrap items-center justify-between gap-3 border-y border-black py-3 text-sm">
-          <p>
-            <strong>Result Status:</strong>{" "}
-            {result.status === "FINALIZED"
-              ? "FINALIZED"
-              : "DRAFT — NOT AN OFFICIAL RESULT"}
-          </p>
+        {/* PAGE TWO: GRADING, COMMENTS AND SIGNATURES */}
+        <section className="report-paper report-page-two">
+          <header className="report-second-page-header">
+            <div>
+              <h2>LEARNER DEVELOPMENT REPORT</h2>
+              <p>
+                {learnerName} · {result.class.name} · {result.term.name},{" "}
+                {result.session.name}
+              </p>
+            </div>
+          </header>
 
-          {result.finalizedAt && (
-            <p>
-              <strong>Finalized:</strong>{" "}
-              {result.finalizedAt.toLocaleDateString()}
-            </p>
-          )}
+          <section className="report-grading-section">
+            <div className="report-section-heading">SCHOOL GRADING SCALE</div>
+
+            {gradingScale.length > 0 ? (
+              <table className="report-grading-table">
+                <thead>
+                  <tr>
+                    <th>Grade</th>
+                    <th>Minimum Score</th>
+                    <th>Maximum Score</th>
+                    <th>Remark</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {gradingScale.map((item) => (
+                    <tr key={item.grade}>
+                      <td>{item.grade}</td>
+                      <td>{formatScore(item.minPercentage)}%</td>
+                      <td>{formatScore(item.maxPercentage)}%</td>
+                      <td>{item.remark}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="report-empty-note">
+                No grading scale has been configured.
+              </p>
+            )}
+          </section>
+
+          <section className="report-comment-section">
+            <div className="report-section-heading">
+              CLASS TEACHER'S COMMENT
+            </div>
+            <div className="report-comment-space" />
+          </section>
+
+          <section className="report-comment-section">
+            <div className="report-section-heading">HEADTEACHER'S COMMENT</div>
+            <div className="report-comment-space" />
+          </section>
+
+          <section className="report-signature-grid">
+            <div>
+              <div className="report-signature-line" />
+              <strong>Class Teacher's Signature</strong>
+              <span>Date: __________________</span>
+            </div>
+
+            <div>
+              <div className="report-signature-line" />
+              <strong>Headteacher's Signature</strong>
+              <span>Date: __________________</span>
+            </div>
+          </section>
+
+          <footer className="report-footer">
+            {result.school.name} · {result.session.name} · {result.term.name}
+          </footer>
         </section>
-
-        {/* Grading legend */}
-        <section>
-          <h3 className="mb-2 text-sm font-bold uppercase">
-            Grading Guide
-          </h3>
-
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <p className="text-xs text-gray-600">
-              Grades and remarks are based on the school's configured
-              grading scale.
-            </p>
-
-            <p className="text-xs text-gray-600">
-              Subject grades are displayed directly from the
-              calculated term results.
-            </p>
-          </div>
-        </section>
-
-        <footer className="border-t border-black pt-3 text-center text-xs text-gray-600">
-          {result.school.name} · {result.session.name} ·{" "}
-          {result.term.name}
-        </footer>
       </article>
     </main>
   )

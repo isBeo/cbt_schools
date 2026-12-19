@@ -63,7 +63,8 @@ export default async function ClassesPage() {
         <div>
           <h2 className="text-lg font-semibold">School Classes</h2>
           <p className="text-sm text-muted-foreground">
-            {classes.length} {classes.length === 1 ? "class" : "classes"} registered
+            {classes.length} {classes.length === 1 ? "class" : "classes"}{" "}
+            registered
           </p>
         </div>
 

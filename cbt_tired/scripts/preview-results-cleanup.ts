@@ -1,4 +1,3 @@
-
 import "dotenv/config"
 
 import { PrismaClient } from "../lib/generated/prisma/client"
@@ -46,80 +45,64 @@ async function main() {
     code: school.code,
   })
 
-  const [
-    classes,
-    subjects,
-    components,
-    manualExams,
-    termResults,
-  ] = await Promise.all([
-    prisma.class.findMany({
-      where: { schoolId: school.id },
-      select: { id: true, name: true },
-    }),
-    prisma.subject.findMany({
-      where: { schoolId: school.id },
-      select: { id: true, name: true },
-    }),
-    prisma.assessmentComponent.findMany({
-      where: { schoolId: school.id },
-      select: {
-        id: true,
-        name: true,
-        classId: true,
-        subjectId: true,
-        templateComponent: {
-          select: { code: true },
+  const [classes, subjects, components, manualExams, termResults] =
+    await Promise.all([
+      prisma.class.findMany({
+        where: { schoolId: school.id },
+        select: { id: true, name: true },
+      }),
+      prisma.subject.findMany({
+        where: { schoolId: school.id },
+        select: { id: true, name: true },
+      }),
+      prisma.assessmentComponent.findMany({
+        where: { schoolId: school.id },
+        select: {
+          id: true,
+          name: true,
+          classId: true,
+          subjectId: true,
+          templateComponent: {
+            select: { code: true },
+          },
         },
-      },
-    }),
-    prisma.manualExam.findMany({
-      where: { schoolId: school.id },
-      select: {
-        id: true,
-        title: true,
-        status: true,
-        classId: true,
-        subjectId: true,
-      },
-    }),
-    prisma.termResult.findMany({
-      where: { schoolId: school.id },
-      select: {
-        id: true,
-        status: true,
-        classId: true,
-        studentId: true,
-      },
-    }),
-  ])
+      }),
+      prisma.manualExam.findMany({
+        where: { schoolId: school.id },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          classId: true,
+          subjectId: true,
+        },
+      }),
+      prisma.termResult.findMany({
+        where: { schoolId: school.id },
+        select: {
+          id: true,
+          status: true,
+          classId: true,
+          studentId: true,
+        },
+      }),
+    ])
 
-  const classMap = new Map(
-    classes.map((item) => [item.id, item.name])
-  )
+  const classMap = new Map(classes.map((item) => [item.id, item.name]))
 
-  const subjectMap = new Map(
-    subjects.map((item) => [item.id, item.name])
-  )
+  const subjectMap = new Map(subjects.map((item) => [item.id, item.name]))
 
-  const componentMap = new Map(
-    components.map((item) => [item.id, item])
-  )
+  const componentMap = new Map(components.map((item) => [item.id, item]))
 
   const manualExamIds = manualExams.map((item) => item.id)
   const termResultIds = termResults.map((item) => item.id)
 
   // NEW MANUAL LEARNER ASSESSMENT SCORES
-  const learnerScoreGroups =
-    await prisma.learnerAssessmentScore.groupBy({
-      by: [
-        "classId",
-        "subjectId",
-        "assessmentComponentId",
-      ],
-      where: { schoolId: school.id },
-      _count: { id: true },
-    })
+  const learnerScoreGroups = await prisma.learnerAssessmentScore.groupBy({
+    by: ["classId", "subjectId", "assessmentComponentId"],
+    where: { schoolId: school.id },
+    _count: { id: true },
+  })
 
   console.log("\n----------------------------------------")
   console.log("1. NEW MANUAL LEARNER SCORES")
@@ -131,17 +114,13 @@ async function main() {
     const count = group._count.id
     learnerScoreTotal += count
 
-    const component = componentMap.get(
-      group.assessmentComponentId
-    )
+    const component = componentMap.get(group.assessmentComponentId)
 
     console.log({
       class: classMap.get(group.classId) ?? group.classId,
-      subject:
-        subjectMap.get(group.subjectId) ?? group.subjectId,
+      subject: subjectMap.get(group.subjectId) ?? group.subjectId,
       component: component?.name ?? group.assessmentComponentId,
-      componentCode:
-        component?.templateComponent?.code ?? "UNKNOWN",
+      componentCode: component?.templateComponent?.code ?? "UNKNOWN",
       records: count,
     })
   }
@@ -179,8 +158,7 @@ async function main() {
       title: exam.title,
       status: exam.status,
       class: classMap.get(exam.classId) ?? exam.classId,
-      subject:
-        subjectMap.get(exam.subjectId) ?? exam.subjectId,
+      subject: subjectMap.get(exam.subjectId) ?? exam.subjectId,
       scoreRecords: count,
     })
   }
@@ -189,14 +167,13 @@ async function main() {
   console.log("MANUAL EXAM DEFINITIONS TO PRESERVE:", manualExams.length)
 
   // CALCULATED TERM RESULTS
-  const termResultStatusGroups =
-    termResults.reduce(
-      (groups, item) => {
-        groups[item.status] = (groups[item.status] ?? 0) + 1
-        return groups
-      },
-      {} as Record<string, number>
-    )
+  const termResultStatusGroups = termResults.reduce(
+    (groups, item) => {
+      groups[item.status] = (groups[item.status] ?? 0) + 1
+      return groups
+    },
+    {} as Record<string, number>
+  )
 
   const termSubjectResults =
     termResultIds.length > 0
@@ -208,9 +185,7 @@ async function main() {
         })
       : []
 
-  const termSubjectResultIds = termSubjectResults.map(
-    (item) => item.id
-  )
+  const termSubjectResultIds = termSubjectResults.map((item) => item.id)
 
   const termComponentResultCount =
     termSubjectResultIds.length > 0
@@ -305,15 +280,11 @@ async function main() {
     .map((exam) => exam.id)
 
   const objectiveAttemptIds = attempts
-    .filter((attempt) =>
-      objectiveExamIds.includes(attempt.examId)
-    )
+    .filter((attempt) => objectiveExamIds.includes(attempt.examId))
     .map((attempt) => attempt.id)
 
   const objectiveResultIds = results
-    .filter((result) =>
-      objectiveAttemptIds.includes(result.attemptId)
-    )
+    .filter((result) => objectiveAttemptIds.includes(result.attemptId))
     .map((result) => result.id)
 
   const objectiveAnswerCount =

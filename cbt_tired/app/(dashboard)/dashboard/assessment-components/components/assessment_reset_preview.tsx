@@ -56,9 +56,7 @@ export default function AssessmentResetPreview({
   const [message, setMessage] = useState("")
   const [isPending, startTransition] = useTransition()
 
-  const overLimitPairs = pairs.filter(
-    (pair) => pair.exceedsExaminationLimit
-  )
+  const overLimitPairs = pairs.filter((pair) => pair.exceedsExaminationLimit)
 
   const pairsWithoutAssignments = pairs.filter(
     (pair) => !pair.hasAssignment && pair.cbtExamCount > 0
@@ -97,7 +95,7 @@ export default function AssessmentResetPreview({
     pairs.length > 0 &&
     totalsReconcile &&
     !hasReviewIssues &&
-    confirmation.trim() === CONFIRMATION_PHRASE && 
+    confirmation.trim() === CONFIRMATION_PHRASE &&
     !isPending
 
   function handleReset() {
@@ -124,19 +122,17 @@ export default function AssessmentResetPreview({
         hasAssignment: pair.hasAssignment,
         cbtExamCount: pair.cbtExamCount,
         cbtAllocatedMarks: pair.cbtAllocatedMarks,
-        reconnectableCbtExamCount:
-          pair.reconnectableCbtExamCount,
-        externallyLinkedCbtExamCount:
-          pair.externallyLinkedCbtExamCount,
+        reconnectableCbtExamCount: pair.reconnectableCbtExamCount,
+        externallyLinkedCbtExamCount: pair.externallyLinkedCbtExamCount,
         exceedsExaminationLimit: pair.exceedsExaminationLimit,
       })),
     }
 
     startTransition(async () => {
       const result = await resetCurrentTermAssessments(
-  CONFIRMATION_PHRASE,
-  expectedSnapshot
-)
+        CONFIRMATION_PHRASE,
+        expectedSnapshot
+      )
 
       setMessage(result.message)
 
@@ -151,8 +147,8 @@ export default function AssessmentResetPreview({
       <div>
         <h2 className="text-lg font-semibold">Results Reset Preview</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Review the current-term records and the proposed replacement
-          before confirming the reset.
+          Review the current-term records and the proposed replacement before
+          confirming the reset.
         </p>
         <p className="mt-2 text-sm font-medium">
           Session: {sessionName ?? "Not configured"} · Term:{" "}
@@ -162,8 +158,8 @@ export default function AssessmentResetPreview({
 
       {!sessionName || !termName ? (
         <p className="text-sm text-amber-700">
-          Configure the current academic session and term before reviewing
-          a reset.
+          Configure the current academic session and term before reviewing a
+          reset.
         </p>
       ) : (
         <>
@@ -221,8 +217,7 @@ export default function AssessmentResetPreview({
               <p>
                 Safe reconnections in table:{" "}
                 <strong>
-                  {displayedReconnectableTotal} /{" "}
-                  {counts.reconnectableCbtExams}
+                  {displayedReconnectableTotal} / {counts.reconnectableCbtExams}
                 </strong>
               </p>
 
@@ -239,8 +234,8 @@ export default function AssessmentResetPreview({
 
             {pairsWithoutAssignments.length > 0 && (
               <p className="text-sm text-muted-foreground">
-                CBT-only pairs are included in the new template application.
-                A teacher assignment is not required for safe CBT reconnection.
+                CBT-only pairs are included in the new template application. A
+                teacher assignment is not required for safe CBT reconnection.
               </p>
             )}
 
@@ -257,8 +252,8 @@ export default function AssessmentResetPreview({
 
             {!templateReady ? (
               <p className="text-sm text-amber-700">
-                The active template does not match the approved
-                five-component structure.
+                The active template does not match the approved five-component
+                structure.
               </p>
             ) : (
               <p className="text-sm text-green-700">
@@ -282,24 +277,18 @@ export default function AssessmentResetPreview({
                     <tr key={component.name} className="border-t">
                       <td className="p-3">{component.name}</td>
                       <td className="p-3">{component.maxScore}</td>
-                      <td className="p-3">
-                        {component.weightPercentage}%
-                      </td>
+                      <td className="p-3">{component.weightPercentage}%</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
 
-            <p className="text-sm font-medium">
-              Total weight: {totalWeight}%
-            </p>
+            <p className="text-sm font-medium">Total weight: {totalWeight}%</p>
           </div>
 
           <div className="space-y-2">
-            <h3 className="font-medium">
-              Class-subject CBT allocation review
-            </h3>
+            <h3 className="font-medium">Class-subject CBT allocation review</h3>
 
             <div className="max-h-96 overflow-auto rounded-lg border">
               <table className="w-full text-sm">
@@ -335,13 +324,9 @@ export default function AssessmentResetPreview({
                       >
                         <td className="p-3">{pair.className}</td>
                         <td className="p-3">{pair.subjectName}</td>
-                        <td className="p-3">
-                          {pair.existingComponentCount}
-                        </td>
+                        <td className="p-3">{pair.existingComponentCount}</td>
                         <td className="p-3">{pair.cbtExamCount}</td>
-                        <td className="p-3">
-                          {pair.cbtAllocatedMarks} / 60
-                        </td>
+                        <td className="p-3">{pair.cbtAllocatedMarks} / 60</td>
                         <td className="p-3">
                           {pair.reconnectableCbtExamCount}
                         </td>
@@ -384,9 +369,9 @@ export default function AssessmentResetPreview({
 
               <p className="mt-1">
                 It deletes the current-term assessment components, manual
-                examinations, manual scores and compiled term reports.
-                It preserves CBT examinations, questions, learner attempts,
-                answers and saved CBT scores.
+                examinations, manual scores and compiled term reports. It
+                preserves CBT examinations, questions, learner attempts, answers
+                and saved CBT scores.
               </p>
 
               <p className="mt-2">
@@ -419,9 +404,7 @@ export default function AssessmentResetPreview({
               disabled={!canReset}
               onClick={handleReset}
             >
-              {isPending
-                ? "Resetting..."
-                : "Confirm and Reset Current Term"}
+              {isPending ? "Resetting..." : "Confirm and Reset Current Term"}
             </Button>
 
             {message && (
@@ -432,8 +415,8 @@ export default function AssessmentResetPreview({
 
             <p className="text-xs text-muted-foreground">
               The server rechecks the current session, template, CBT links,
-              allocations and the exact preview snapshot before making
-              database changes.
+              allocations and the exact preview snapshot before making database
+              changes.
             </p>
           </div>
         </>

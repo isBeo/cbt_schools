@@ -59,6 +59,7 @@ export default function LearnerScoreForm({
   gradingScales,
 }: Props) {
   const router = useRouter()
+
   const [scores, setScores] = useState<Record<number, string>>(() =>
     Object.fromEntries(
       components.map((component) => [
@@ -67,63 +68,101 @@ export default function LearnerScoreForm({
       ])
     )
   )
+
   const [isSaving, setIsSaving] = useState(false)
   const [message, setMessage] = useState("")
   const [error, setError] = useState(false)
+
+  const [manualFallbackEnabled, setManualFallbackEnabled] = useState<
+    Record<number, boolean>
+  >({})
+
+  const [fallbackModalComponentId, setFallbackModalComponentId] = useState<
+    number | null
+  >(null)
+
+  function isFallback(component: ScoreComponent) {
+    return (
+      component.source === "CBT_PENDING" &&
+      component.code === "Obj" &&
+      manualFallbackEnabled[component.id] === true
+    )
+  }
+
+  function isManualEntry(component: ScoreComponent) {
+    return component.source === "MANUAL" || isFallback(component)
+  }
+
+  function getManualValue(component: ScoreComponent): number | null {
+    const rawValue = scores[component.id]?.trim() ?? ""
+
+    if (rawValue === "") return null
+
+    const value = Number(rawValue)
+
+    return isValidScore(value, component.maxScore) ? value : null
+  }
 
   const totalMaximum = components.reduce(
     (total, component) => total + component.maxScore,
     0
   )
+
   const totalWeight = components.reduce(
     (total, component) => total + component.weightPercentage,
     0
   )
 
-  function getManualValue(component: ScoreComponent): number | null {
-    const rawValue = scores[component.id]?.trim() ?? ""
-    if (rawValue === "") return null
-    const value = Number(rawValue)
-    return isValidScore(value, component.maxScore) ? value : null
-  }
-
   const invalidComponents = components.filter((component) => {
-    if (component.source !== "MANUAL") return false
+    if (!isManualEntry(component)) return false
+
     const rawValue = scores[component.id]?.trim() ?? ""
-    return rawValue !== "" && !isValidScore(Number(rawValue), component.maxScore)
+
+    return (
+      rawValue !== "" && !isValidScore(Number(rawValue), component.maxScore)
+    )
   })
 
   const availableTotal = components.reduce((total, component) => {
     let value: number | null = null
+
     if (component.source === "CBT" || component.source === "MANUAL_LOCKED") {
       value = isValidScore(component.score, component.maxScore)
         ? component.score
         : null
-    } else if (component.source === "MANUAL") {
+    } else if (isManualEntry(component)) {
       value = getManualValue(component)
     }
+
     return total + (value ?? 0)
   }, 0)
 
   const weightedPercentage = components.reduce((total, component) => {
     let value: number | null = null
+
     if (component.source === "CBT" || component.source === "MANUAL_LOCKED") {
       value = isValidScore(component.score, component.maxScore)
         ? component.score
         : null
-    } else if (component.source === "MANUAL") {
+    } else if (isManualEntry(component)) {
       value = getManualValue(component)
     }
+
     if (value === null || component.maxScore <= 0) return total
+
     return total + (value / component.maxScore) * component.weightPercentage
   }, 0)
 
   const completedCount = components.filter((component) => {
-    if (component.source === "CBT_PENDING") return false
+    if (component.source === "CBT_PENDING" && !isFallback(component)) {
+      return false
+    }
+
     if (component.source === "CBT" || component.source === "MANUAL_LOCKED") {
       return isValidScore(component.score, component.maxScore)
     }
-    return getManualValue(component) !== null
+
+    return isManualEntry(component) && getManualValue(component) !== null
   }).length
 
   const progress = components.length
@@ -146,13 +185,16 @@ export default function LearnerScoreForm({
   const changedComponents = useMemo(
     () =>
       components.filter((component) => {
-        if (component.source !== "MANUAL") return false
+        if (!isManualEntry(component)) return false
+
         const currentValue = scores[component.id]?.trim() ?? ""
+
         const originalValue =
           component.score === null ? "" : String(component.score)
+
         return currentValue !== originalValue
       }),
-    [components, scores]
+    [components, scores, manualFallbackEnabled]
   )
 
   async function handleSaveAll() {
@@ -160,10 +202,12 @@ export default function LearnerScoreForm({
 
     if (invalidComponents.length > 0) {
       const component = invalidComponents[0]
+
       setError(true)
       setMessage(
         `${component.name}: enter a score between 0 and ${component.maxScore}.`
       )
+
       return
     }
 
@@ -176,9 +220,11 @@ export default function LearnerScoreForm({
         studentId: learnerId,
         scores: changedComponents.map((component) => {
           const rawValue = scores[component.id]?.trim() ?? ""
+
           return {
             assessmentComponentId: component.id,
             score: rawValue === "" ? null : Number(rawValue),
+            ...(isFallback(component) ? { manualObjectiveFallback: true } : {}),
           }
         }),
       })
@@ -208,21 +254,28 @@ export default function LearnerScoreForm({
     )
   }
 
+  const fallbackTarget = components.find(
+    (component) => component.id === fallbackModalComponentId
+  )
+
   return (
     <section className="space-y-5 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-primary">
             <ClipboardCheck className="size-5" aria-hidden="true" />
-            <span className="text-xs font-semibold uppercase tracking-[0.16em]">
+            <span className="text-xs font-semibold tracking-[0.16em] uppercase">
               Score workspace
             </span>
           </div>
+
           <h2 className="mt-2 text-xl font-bold">Assessment Scores</h2>
+
           <p className="mt-1 text-sm text-muted-foreground">
             {learnerName} <span aria-hidden="true">·</span> {subjectName}
           </p>
         </div>
+
         <div className="rounded-xl bg-primary/5 px-3 py-2 text-sm">
           <p className="text-xs text-muted-foreground">Entry progress</p>
           <p className="mt-0.5 font-semibold tabular-nums">
@@ -248,7 +301,7 @@ export default function LearnerScoreForm({
       {message && (
         <div
           aria-live="polite"
-          className={`flex items-start gap-2 rounded-xl border p-3 text-sm animate-in fade-in slide-in-from-top-1 duration-200 ${
+          className={`flex animate-in items-start gap-2 rounded-xl border p-3 text-sm duration-200 fade-in slide-in-from-top-1 ${
             error
               ? "border-destructive/40 bg-destructive/5 text-destructive"
               : "border-green-600/30 bg-green-600/5 text-green-700 dark:text-green-400"
@@ -259,6 +312,7 @@ export default function LearnerScoreForm({
           ) : (
             <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
           )}
+
           <span>{message}</span>
         </div>
       )}
@@ -268,17 +322,20 @@ export default function LearnerScoreForm({
           const isCbt = component.source === "CBT"
           const isLocked = component.source === "MANUAL_LOCKED"
           const isPending = component.source === "CBT_PENDING"
-          const isManual = component.source === "MANUAL"
+          const fallbackEnabled = isFallback(component)
+          const canEnableFallback = isPending && component.code === "Obj"
+
           const rawValue = scores[component.id]?.trim() ?? ""
+
           const hasInvalidValue =
-            isManual &&
+            isManualEntry(component) &&
             rawValue !== "" &&
             !isValidScore(Number(rawValue), component.maxScore)
+
           const complete =
-            !isPending &&
-            (isCbt || isLocked
+            isCbt || isLocked
               ? isValidScore(component.score, component.maxScore)
-              : getManualValue(component) !== null)
+              : isManualEntry(component) && getManualValue(component) !== null
 
           return (
             <div
@@ -295,12 +352,14 @@ export default function LearnerScoreForm({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-semibold">{component.name}</p>
+
                   <p className="mt-1 text-xs text-muted-foreground">
                     Max {component.maxScore} marks
                     <span className="mx-1.5">·</span>
                     {component.weightPercentage}% weight
                   </p>
                 </div>
+
                 <span
                   className={`flex size-7 shrink-0 items-center justify-center rounded-full ${
                     hasInvalidValue
@@ -327,12 +386,45 @@ export default function LearnerScoreForm({
                   Retrieved automatically from CBT
                 </p>
               )}
+
               {isPending && (
-                <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
-                  <AlertCircle className="size-3.5" />
-                  Awaiting submitted CBT result; manual entry is disabled.
-                </p>
+                <div className="mt-3 space-y-2">
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                    <AlertCircle className="size-3.5 shrink-0" />
+                    {fallbackEnabled
+                      ? "Manual fallback enabled. A later submitted CBT result will take priority."
+                      : "No submitted CBT result is currently available."}
+                  </p>
+
+                  {canEnableFallback && !fallbackEnabled && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => setFallbackModalComponentId(component.id)}
+                      className="rounded-lg border border-primary/40 px-3 py-2 text-xs font-semibold text-primary transition hover:bg-primary/5 disabled:opacity-50"
+                    >
+                      Enable manual Objective fallback
+                    </button>
+                  )}
+
+                  {canEnableFallback && fallbackEnabled && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() =>
+                        setManualFallbackEnabled((previous) => ({
+                          ...previous,
+                          [component.id]: false,
+                        }))
+                      }
+                      className="rounded-lg border px-3 py-2 text-xs font-medium text-muted-foreground transition hover:bg-muted disabled:opacity-50"
+                    >
+                      Disable manual fallback
+                    </button>
+                  )}
+                </div>
               )}
+
               {isLocked && (
                 <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
                   <LockKeyhole className="size-3.5" />
@@ -347,6 +439,7 @@ export default function LearnerScoreForm({
                 >
                   {isCbt || isLocked ? "Recorded score" : "Enter score"}
                 </label>
+
                 <input
                   id={`score-${component.id}`}
                   type="number"
@@ -355,17 +448,18 @@ export default function LearnerScoreForm({
                   step="0.01"
                   inputMode="decimal"
                   aria-invalid={hasInvalidValue}
-                  disabled={!isManual || isSaving}
+                  disabled={!isManualEntry(component) || isSaving}
                   value={
                     isCbt || isLocked
-                      ? component.score ?? ""
-                      : scores[component.id] ?? ""
+                      ? (component.score ?? "")
+                      : (scores[component.id] ?? "")
                   }
                   onChange={(event) => {
                     setScores((previous) => ({
                       ...previous,
                       [component.id]: event.target.value,
                     }))
+
                     setMessage("")
                     setError(false)
                   }}
@@ -373,17 +467,20 @@ export default function LearnerScoreForm({
                     isCbt
                       ? "CBT score"
                       : isPending
-                        ? "Awaiting CBT"
+                        ? fallbackEnabled
+                          ? "Enter manual fallback"
+                          : "Awaiting CBT"
                         : isLocked
                           ? "Locked"
                           : `0 – ${component.maxScore}`
                   }
-                  className={`h-12 w-full rounded-lg border bg-background px-3 text-base font-semibold tabular-nums outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:bg-muted/70 ${
+                  className={`h-12 w-full rounded-lg border bg-background px-3 text-base font-semibold tabular-nums transition outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:cursor-not-allowed disabled:bg-muted/70 ${
                     hasInvalidValue
                       ? "border-destructive focus:border-destructive focus:ring-destructive/15"
                       : "border-input"
                   }`}
                 />
+
                 {hasInvalidValue && (
                   <p className="mt-1.5 text-xs text-destructive">
                     Enter a value from 0 to {component.maxScore}.
@@ -400,37 +497,49 @@ export default function LearnerScoreForm({
           <Sparkles className="size-4 text-primary" />
           <h3 className="font-semibold">Live subject summary</h3>
         </div>
+
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
           <div>
             <p className="text-xs text-muted-foreground">Available marks</p>
             <p className="mt-1 text-lg font-bold tabular-nums">
               {availableTotal.toFixed(2)}
               <span className="text-sm font-medium text-muted-foreground">
-                {" "}/ {totalMaximum}
+                {" "}
+                / {totalMaximum}
               </span>
             </p>
           </div>
+
           <div>
             <p className="text-xs text-muted-foreground">Weighted total</p>
             <p className="mt-1 text-lg font-bold tabular-nums">
               {weightedPercentage.toFixed(2)}
               <span className="text-sm font-medium text-muted-foreground">
-                {" "}/ 100
+                {" "}
+                / 100
               </span>
             </p>
           </div>
+
           <div>
             <p className="text-xs text-muted-foreground">Saved previously</p>
             <p className="mt-1 text-lg font-bold tabular-nums">
-              {components.filter((component) => component.score !== null).length}
+              {
+                components.filter((component) => component.score !== null)
+                  .length
+              }
               <span className="text-sm font-medium text-muted-foreground">
-                {" "}/ {components.length}
+                {" "}
+                / {components.length}
               </span>
             </p>
           </div>
+
           <div>
             <p className="text-xs text-muted-foreground">Grade preview</p>
-            <p className="mt-1 text-lg font-bold">{grade?.grade ?? "Pending"}</p>
+            <p className="mt-1 text-lg font-bold">
+              {grade?.grade ?? "Pending"}
+            </p>
           </div>
         </div>
 
@@ -441,23 +550,27 @@ export default function LearnerScoreForm({
             total exactly 100%.
           </p>
         )}
+
         {invalidComponents.length > 0 && (
           <p className="mt-3 text-sm text-destructive">
             Correct the highlighted scores before saving.
           </p>
         )}
+
         {allComplete && !grade && (
           <p className="mt-3 text-sm text-amber-700">
             No grading scale matches this percentage.
           </p>
         )}
+
         {grade && (
           <p className="mt-3 text-sm text-muted-foreground">{grade.remark}</p>
         )}
+
         {!allComplete && (
           <p className="mt-3 text-xs text-muted-foreground">
-            The grade preview becomes final when every required score is
-            entered or retrieved from CBT.
+            The grade preview becomes final when every required score is entered
+            or retrieved from CBT.
           </p>
         )}
       </div>
@@ -468,6 +581,7 @@ export default function LearnerScoreForm({
             ? `${changedComponents.length} unsaved change${changedComponents.length === 1 ? "" : "s"}`
             : "All current entries are saved."}
         </p>
+
         <button
           type="button"
           onClick={handleSaveAll}
@@ -486,11 +600,73 @@ export default function LearnerScoreForm({
           ) : (
             <>
               <Save className="size-4" />
-              Save {changedComponents.length > 0 ? `${changedComponents.length} changes` : "scores"}
+              Save{" "}
+              {changedComponents.length > 0
+                ? `${changedComponents.length} changes`
+                : "scores"}
             </>
           )}
         </button>
       </div>
+
+      {fallbackTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="presentation"
+          onClick={() => setFallbackModalComponentId(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="objective-fallback-title"
+            aria-describedby="objective-fallback-description"
+            className="w-full max-w-md space-y-4 rounded-2xl border bg-card p-5 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle className="size-5 text-amber-600" />
+              <h3 id="objective-fallback-title" className="font-semibold">
+                Enable manual Objective fallback?
+              </h3>
+            </div>
+
+            <p
+              id="objective-fallback-description"
+              className="text-sm leading-6 text-muted-foreground"
+            >
+              No submitted CBT result is currently available for this learner.
+              Enabling this option permits a manual Objective score for this
+              learner only. If a submitted CBT result becomes available later,
+              that CBT result will automatically take priority over the manual
+              fallback.
+            </p>
+
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setFallbackModalComponentId(null)}
+                className="rounded-lg border px-4 py-2.5 text-sm font-medium transition hover:bg-muted"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setManualFallbackEnabled((previous) => ({
+                    ...previous,
+                    [fallbackTarget.id]: true,
+                  }))
+                  setFallbackModalComponentId(null)
+                }}
+                className="rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
+              >
+                Enable fallback
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   )
 }

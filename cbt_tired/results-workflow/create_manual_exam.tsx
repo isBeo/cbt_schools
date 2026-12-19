@@ -49,8 +49,7 @@ export default function CreateManualExam({
 
   const availableComponents = assessmentComponents.filter(
     (item) =>
-      item.classId === Number(classId) &&
-      item.subjectId === Number(subjectId)
+      item.classId === Number(classId) && item.subjectId === Number(subjectId)
   )
 
   const selectedComponent = availableComponents.find(
@@ -161,9 +160,7 @@ export default function CreateManualExam({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="assessmentComponentId">
-              Assessment Component
-            </Label>
+            <Label htmlFor="assessmentComponentId">Assessment Component</Label>
             <select
               id="assessmentComponentId"
               name="assessmentComponentId"
@@ -206,10 +203,7 @@ export default function CreateManualExam({
           )}
 
           <div className="md:col-span-2">
-            <Button
-              type="submit"
-              disabled={isSubmitting || !selectedComponent}
-            >
+            <Button type="submit" disabled={isSubmitting || !selectedComponent}>
               {isSubmitting ? "Creating..." : "Create Examination"}
             </Button>
           </div>

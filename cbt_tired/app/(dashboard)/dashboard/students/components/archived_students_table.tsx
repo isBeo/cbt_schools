@@ -1,4 +1,3 @@
-
 "use client"
 
 import RestoreStudent from "./restore_student"
@@ -53,8 +52,7 @@ export default function ArchivedStudentsTable({
 
         <tbody>
           {students.map((student, index) => {
-            const studentName =
-              `${student.firstName} ${student.lastName}`
+            const studentName = `${student.firstName} ${student.lastName}`
 
             return (
               <tr key={student.id} className="border-b last:border-0">
@@ -75,19 +73,13 @@ export default function ArchivedStudentsTable({
                   )}
                 </td>
 
-                <td className="px-4 py-3 font-medium">
-                  {studentName}
-                </td>
+                <td className="px-4 py-3 font-medium">{studentName}</td>
 
-                <td className="px-4 py-3">
-                  {student.admissionNo ?? "—"}
-                </td>
+                <td className="px-4 py-3">{student.admissionNo ?? "—"}</td>
 
                 <td className="px-4 py-3">{student.class.name}</td>
 
-                <td className="px-4 py-3">
-                  {student.gender ?? "—"}
-                </td>
+                <td className="px-4 py-3">{student.gender ?? "—"}</td>
 
                 <td className="px-4 py-3">
                   {student.archivedAt

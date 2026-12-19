@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useTransition } from "react"
@@ -31,8 +30,7 @@ export default function CalculateTermResultsButton({
   const [success, setSuccess] = useState(false)
   const [isPending, startTransition] = useTransition()
 
-  const academicPeriodAvailable =
-    sessionId !== null && termId !== null
+  const academicPeriodAvailable = sessionId !== null && termId !== null
 
   function handleCalculate() {
     if (!classId) {
@@ -49,9 +47,7 @@ export default function CalculateTermResultsButton({
       return
     }
 
-    const selectedClass = classes.find(
-      (item) => item.id === Number(classId)
-    )
+    const selectedClass = classes.find((item) => item.id === Number(classId))
 
     const confirmed = window.confirm(
       `Calculate draft term results for ${selectedClass?.name}?\n\nAcademic session: ${sessionName}\nTerm: ${termName}\n\nExisting finalized results will not be changed.`
@@ -98,9 +94,7 @@ export default function CalculateTermResultsButton({
       return
     }
 
-    const selectedClass = classes.find(
-      (item) => item.id === Number(classId)
-    )
+    const selectedClass = classes.find((item) => item.id === Number(classId))
 
     const confirmed = window.confirm(
       `FINALIZE TERM RESULTS?\n\nClass: ${selectedClass?.name}\nAcademic session: ${sessionName}\nTerm: ${termName}\n\nThis will finalize the calculated results for all students in this class. Finalized results cannot be recalculated using the normal draft calculation workflow.\n\nContinue?`
@@ -134,22 +128,17 @@ export default function CalculateTermResultsButton({
 
   return (
     <div className="w-full space-y-2 sm:w-80">
-      <label
-        htmlFor="term-result-class"
-        className="text-sm font-medium"
-      >
+      <label htmlFor="term-result-class" className="text-sm font-medium">
         Term Results Management
       </label>
 
       {academicPeriodAvailable ? (
         <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
           <p>
-            <span className="font-medium">Session:</span>{" "}
-            {sessionName}
+            <span className="font-medium">Session:</span> {sessionName}
           </p>
           <p>
-            <span className="font-medium">Term:</span>{" "}
-            {termName}
+            <span className="font-medium">Term:</span> {termName}
           </p>
         </div>
       ) : (
@@ -165,20 +154,13 @@ export default function CalculateTermResultsButton({
           setClassId(event.target.value)
           setMessage("")
         }}
-        disabled={
-          isPending ||
-          classes.length === 0 ||
-          !academicPeriodAvailable
-        }
+        disabled={isPending || classes.length === 0 || !academicPeriodAvailable}
         className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
       >
         <option value="">Select a class</option>
 
         {classes.map((schoolClass) => (
-          <option
-            key={schoolClass.id}
-            value={schoolClass.id}
-          >
+          <option key={schoolClass.id} value={schoolClass.id}>
             {schoolClass.name}
           </option>
         ))}
@@ -195,9 +177,7 @@ export default function CalculateTermResultsButton({
         }
         className="w-full"
       >
-        {isPending
-          ? "Processing..."
-          : "Calculate Draft Term Results"}
+        {isPending ? "Processing..." : "Calculate Draft Term Results"}
       </Button>
 
       <Button
@@ -212,9 +192,7 @@ export default function CalculateTermResultsButton({
         variant="outline"
         className="w-full"
       >
-        {isPending
-          ? "Processing..."
-          : "Finalize Term Results"}
+        {isPending ? "Processing..." : "Finalize Term Results"}
       </Button>
 
       {classes.length === 0 && (

@@ -1,9 +1,8 @@
-
 import { redirect } from "next/navigation"
 
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
-import { SchoolLogoUpload } from "./components/school-logo-upload" 
+import { SchoolLogoUpload } from "./components/school-logo-upload"
 
 export default async function SchoolProfilePage() {
   const session = await auth()

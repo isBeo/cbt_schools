@@ -1,4 +1,3 @@
-
 import ObjectiveConfigurationControl from "./components/objective-configuration-control"
 import Link from "next/link"
 import { auth } from "@/auth"
@@ -32,8 +31,7 @@ export default async function ScoreEntryPage({
     !["SCHOOL_ADMIN", "TEACHER"].includes(role ?? "") ||
     !Number.isInteger(schoolId) ||
     schoolId <= 0 ||
-    (role === "TEACHER" &&
-      (!Number.isInteger(userId) || userId <= 0))
+    (role === "TEACHER" && (!Number.isInteger(userId) || userId <= 0))
   ) {
     return (
       <div className="rounded-lg border p-6">
@@ -87,19 +85,15 @@ export default async function ScoreEntryPage({
     classes = assignments
       .map((assignment) => assignment.class)
       .sort(
-        (a, b) =>
-          a.level.localeCompare(b.level) ||
-          a.name.localeCompare(b.name)
+        (a, b) => a.level.localeCompare(b.level) || a.name.localeCompare(b.name)
       )
   }
 
   const requestedClassId = Number(classId)
 
   const selectedClass =
-    classId &&
-    Number.isInteger(requestedClassId) &&
-    requestedClassId > 0
-      ? classes.find((item) => item.id === requestedClassId) ?? null
+    classId && Number.isInteger(requestedClassId) && requestedClassId > 0
+      ? (classes.find((item) => item.id === requestedClassId) ?? null)
       : null
 
   const learners = selectedClass
@@ -122,10 +116,8 @@ export default async function ScoreEntryPage({
   const requestedLearnerId = Number(learnerId)
 
   const selectedLearner =
-    learnerId &&
-    Number.isInteger(requestedLearnerId) &&
-    requestedLearnerId > 0
-      ? learners.find((learner) => learner.id === requestedLearnerId) ?? null
+    learnerId && Number.isInteger(requestedLearnerId) && requestedLearnerId > 0
+      ? (learners.find((learner) => learner.id === requestedLearnerId) ?? null)
       : null
 
   const academicConfigurationReady =
@@ -166,22 +158,15 @@ export default async function ScoreEntryPage({
   const requestedSubjectId = Number(subjectId)
 
   const selectedSubject =
-    subjectId &&
-    Number.isInteger(requestedSubjectId) &&
-    requestedSubjectId > 0
-      ? subjects.find((item) => item.id === requestedSubjectId) ?? null
+    subjectId && Number.isInteger(requestedSubjectId) && requestedSubjectId > 0
+      ? (subjects.find((item) => item.id === requestedSubjectId) ?? null)
       : null
 
   let objectiveExamMode: ObjectiveExamMode = "MANUAL"
   let usesCbtObjective = false
   let hasTheory = true
 
-  if (
-    selectedClass &&
-    selectedSubject &&
-    currentSession &&
-    currentTerm
-  ) {
+  if (selectedClass && selectedSubject && currentSession && currentTerm) {
     const configuration =
       await prisma.subjectAssessmentConfiguration.findUnique({
         where: {
@@ -200,8 +185,7 @@ export default async function ScoreEntryPage({
         },
       })
 
-    objectiveExamMode =
-      configuration?.objectiveExamMode ?? "MANUAL"
+    objectiveExamMode = configuration?.objectiveExamMode ?? "MANUAL"
 
     usesCbtObjective = configuration?.usesCbtObjective ?? false
     hasTheory = configuration?.hasTheory ?? true
@@ -249,10 +233,9 @@ export default async function ScoreEntryPage({
     remark: string
   }[] = []
 
-  // All saved CBT results visible to this selected learner and subject.
   let visibleCbtResults: Awaited<ReturnType<typeof getCbtResults>> = []
 
-  // IDs of results eligible to contribute to the configured Objective.
+  // Only the selected latest submitted Objective examination is eligible.
   let eligibleObjectiveExamIds = new Set<number>()
 
   if (
@@ -320,9 +303,8 @@ export default async function ScoreEntryPage({
       objectiveExamMode === "CBT" ||
       (objectiveExamMode === "CUSTOM" && usesCbtObjective)
 
-    // Retrieve CBT results using the same shared service as the
-    // Examination Results API. Do not restrict this query to the
-    // Objective component or academic period.
+    // Retrieve all visible CBT results for this learner and subject.
+    // Objective eligibility is determined separately below.
     visibleCbtResults = await getCbtResults({
       attempt: {
         studentId: selectedLearner.id,
@@ -339,8 +321,6 @@ export default async function ScoreEntryPage({
     })
 
     if (objectiveUsesCbt && objectiveComponent) {
-      // Find all examinations specifically assigned to the active
-      // Objective component in the selected academic period.
       const objectiveExams = await prisma.exam.findMany({
         where: {
           assessmentComponentId: objectiveComponent.id,
@@ -356,60 +336,52 @@ export default async function ScoreEntryPage({
         },
       })
 
-      const objectiveExamIds = new Set(
-        objectiveExams.map((exam) => exam.id)
-      )
+      const objectiveExamIds = new Set(objectiveExams.map((exam) => exam.id))
 
-      // Only results linked to these exact Objective examinations
-      // can contribute to the Objective score.
+      // Keep only results belonging to the exact configured Objective
+      // component and selected academic period.
       const applicableResults = visibleCbtResults.filter((result) => {
-        const exam = result.attempt.exam
+        const attempt = result.attempt
+        const exam = attempt.exam
 
         return (
           objectiveExamIds.has(exam.id) &&
           exam.assessmentComponentId === objectiveComponent.id &&
           exam.session === currentSession.name &&
-          exam.term === currentTerm.name
+          exam.term === currentTerm.name &&
+          attempt.submittedAt !== null &&
+          (attempt.status === "SUBMITTED" || attempt.status === "GRADED")
         )
       })
 
-      const resultMap = new Map(
-        applicableResults.map((result) => [
-          result.attempt.exam.id,
-          result.score,
-        ])
-      )
+      // The latest submitted result takes priority. Do not aggregate
+      // multiple Objective examinations or fall back to an older result.
+      const selectedResult = [...applicableResults].sort((a, b) => {
+        const submittedDifference =
+          new Date(b.attempt.submittedAt!).getTime() -
+          new Date(a.attempt.submittedAt!).getTime()
 
-      const allExamsCompleted =
-        objectiveExams.length > 0 &&
-        objectiveExams.every((exam) => resultMap.has(exam.id))
-
-      if (allExamsCompleted) {
-        const earnedMarks = objectiveExams.reduce(
-          (total, exam) => total + (resultMap.get(exam.id) ?? 0),
-          0
+        return (
+          submittedDifference ||
+          new Date(b.generatedAt).getTime() -
+            new Date(a.generatedAt).getTime() ||
+          b.attempt.exam.id - a.attempt.exam.id
         )
+      })[0]
 
-        const possibleMarks = objectiveExams.reduce(
-          (total, exam) => total + exam.totalMarks,
-          0
-        )
+      if (selectedResult) {
+        const earnedMarks = Number(selectedResult.score)
+        const possibleMarks = Number(selectedResult.attempt.exam.totalMarks)
 
         if (
+          !Number.isFinite(earnedMarks) ||
+          !Number.isFinite(possibleMarks) ||
           possibleMarks <= 0 ||
           earnedMarks < 0 ||
-          earnedMarks > possibleMarks ||
-          objectiveExams.some((exam) => {
-            const score = resultMap.get(exam.id)
-            return (
-              score === undefined ||
-              score < 0 ||
-              score > exam.totalMarks
-            )
-          })
+          earnedMarks > possibleMarks
         ) {
           throw new Error(
-            "The Objective CBT result contains invalid marks. Please review the examination scores."
+            "The latest Objective CBT result contains invalid marks. Please review the examination score."
           )
         }
 
@@ -421,7 +393,8 @@ export default async function ScoreEntryPage({
         )
 
         objectiveSource = "CBT"
-        eligibleObjectiveExamIds = objectiveExamIds
+
+        eligibleObjectiveExamIds = new Set([selectedResult.attempt.exam.id])
       }
     }
 
@@ -433,7 +406,10 @@ export default async function ScoreEntryPage({
       let source: ScoreSource = "MANUAL"
 
       if (isObjective && objectiveUsesCbt) {
-        score = objectiveCbtScore
+        // CBT takes priority. If there is no submitted CBT result,
+        // retain the saved manual fallback score for this learner.
+        score = objectiveCbtScore ?? savedScoreMap.get(component.id) ?? null
+
         source = objectiveSource
       }
 
@@ -448,22 +424,24 @@ export default async function ScoreEntryPage({
       }
     })
 
-    gradingScales = await prisma.gradingScale.findMany({
-      where: { schoolId },
-      select: {
-        grade: true,
-        minPercentage: true,
-        maxPercentage: true,
-        remark: true,
-      },
-      orderBy: { sortOrder: "asc" },
-    }).then((items) =>
-      items.map((item) => ({
-        ...item,
-        minPercentage: Number(item.minPercentage),
-        maxPercentage: Number(item.maxPercentage),
-      }))
-    )
+    gradingScales = await prisma.gradingScale
+      .findMany({
+        where: { schoolId },
+        select: {
+          grade: true,
+          minPercentage: true,
+          maxPercentage: true,
+          remark: true,
+        },
+        orderBy: { sortOrder: "asc" },
+      })
+      .then((items) =>
+        items.map((item) => ({
+          ...item,
+          minPercentage: Number(item.minPercentage),
+          maxPercentage: Number(item.maxPercentage),
+        }))
+      )
   }
 
   const componentConfigurationKey = configurationComponents
@@ -473,8 +451,7 @@ export default async function ScoreEntryPage({
     )
     .join("|")
 
-  const baseUrl =
-    `/dashboard/results/score-entry?classId=${selectedClass?.id ?? ""}`
+  const baseUrl = `/dashboard/results/score-entry?classId=${selectedClass?.id ?? ""}`
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
@@ -493,6 +470,7 @@ export default async function ScoreEntryPage({
         <p className="mt-2 text-sm text-muted-foreground">
           Select a class, learner and subject to manage assessment scores.
         </p>
+
         <Link
           href="/dashboard/results/score-entry/subject"
           className="mt-3 inline-flex min-h-10 items-center rounded-lg border px-3 py-2 text-sm font-medium transition hover:bg-muted"
@@ -522,7 +500,8 @@ export default async function ScoreEntryPage({
 
         {!academicConfigurationReady && (
           <p className="mt-4 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-            Configure the current academic session and term before entering scores.
+            Configure the current academic session and term before entering
+            scores.
           </p>
         )}
       </section>
@@ -606,6 +585,7 @@ export default async function ScoreEntryPage({
                   {selectedLearner ? "Change learner" : "View learners"}
                 </span>
               </summary>
+
               <div className="grid gap-2 border-t p-3 sm:grid-cols-2">
                 {learners.map((learner) => {
                   const isSelected = selectedLearner?.id === learner.id
@@ -615,7 +595,9 @@ export default async function ScoreEntryPage({
                       key={learner.id}
                       href={`${baseUrl}&learnerId=${learner.id}`}
                       className={`flex min-h-16 items-center justify-between gap-3 rounded-lg border p-3 transition-colors hover:bg-muted/60 ${
-                        isSelected ? "border-primary bg-primary/5" : "bg-background"
+                        isSelected
+                          ? "border-primary bg-primary/5"
+                          : "bg-background"
                       }`}
                     >
                       <div className="min-w-0">
@@ -626,6 +608,7 @@ export default async function ScoreEntryPage({
                           {learner.admissionNo ?? "No admission number"}
                         </p>
                       </div>
+
                       <span className="shrink-0 text-xs font-medium text-primary">
                         {isSelected ? "Selected" : "Select"}
                       </span>
@@ -657,15 +640,12 @@ export default async function ScoreEntryPage({
 
             {subjects.length === 0 ? (
               <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
-                No configured subjects are available for this class and academic period.
+                No configured subjects are available for this class and academic
+                period.
               </p>
             ) : (
               <form method="GET" className="space-y-3">
-                <input
-                  type="hidden"
-                  name="classId"
-                  value={selectedClass.id}
-                />
+                <input type="hidden" name="classId" value={selectedClass.id} />
                 <input
                   type="hidden"
                   name="learnerId"
@@ -713,48 +693,57 @@ export default async function ScoreEntryPage({
             currentSession &&
             currentTerm &&
             configurationComponents.some((component) => component.isActive) && (
-            <details className="group rounded-xl border bg-card">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 font-semibold [&::-webkit-details-marker]:hidden">
-                <span>
-                  Assessment Configuration
-                  <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                    {objectiveExamMode} Objective mode · {hasTheory ? "Theory included" : "No Theory"}
+              <details className="group rounded-xl border bg-card">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 font-semibold [&::-webkit-details-marker]:hidden">
+                  <span>
+                    Assessment Configuration
+                    <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                      {objectiveExamMode} Objective mode ·{" "}
+                      {hasTheory ? "Theory included" : "No Theory"}
+                    </span>
                   </span>
-                </span>
-                <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium transition-colors group-open:bg-primary/10 group-open:text-primary">
-                  { "Edit configuration" }
-                </span>
-              </summary>
-              <div className="border-t p-3 sm:p-4">
-                <ObjectiveConfigurationControl
-                  key={`${selectedClass.id}-${selectedSubject.id}-${objectiveExamMode}-${usesCbtObjective}-${hasTheory}-${componentConfigurationKey}`}
-                  classId={selectedClass.id}
-                  subjectId={selectedSubject.id}
-                  sessionId={currentSession.id}
-                  termId={currentTerm.id}
-                  objectiveExamMode={objectiveExamMode}
-                  usesCbtObjective={usesCbtObjective}
-                  hasTheory={hasTheory}
-                  components={configurationComponents.map((component) => ({
-                    id: component.id,
-                    name: component.name,
-                    maxScore: Number(component.maxScore),
-                    weightPercentage: Number(component.weightPercentage),
-                    sortOrder: component.sortOrder,
-                    isActive: component.isActive,
-                    code: component.templateComponent?.code ?? "",
-                  }))}
-                />
-              </div>
-            </details>
-          )}
+                  <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium transition-colors group-open:bg-primary/10 group-open:text-primary">
+                    Edit configuration
+                  </span>
+                </summary>
+
+                <div className="border-t p-3 sm:p-4">
+                  <ObjectiveConfigurationControl
+                    key={`${selectedClass.id}-${selectedSubject.id}-${objectiveExamMode}-${usesCbtObjective}-${hasTheory}-${componentConfigurationKey}`}
+                    classId={selectedClass.id}
+                    subjectId={selectedSubject.id}
+                    sessionId={currentSession.id}
+                    termId={currentTerm.id}
+                    objectiveExamMode={objectiveExamMode}
+                    usesCbtObjective={usesCbtObjective}
+                    hasTheory={hasTheory}
+                    components={configurationComponents.map((component) => ({
+                      id: component.id,
+                      name: component.name,
+                      maxScore: Number(component.maxScore),
+                      weightPercentage: Number(component.weightPercentage),
+                      sortOrder: component.sortOrder,
+                      isActive: component.isActive,
+                      code: component.templateComponent?.code ?? "",
+                    }))}
+                  />
+                </div>
+              </details>
+            )}
 
           {selectedSubject &&
-            !configurationComponents.some((component) => component.isActive) && (
+            !configurationComponents.some(
+              (component) => component.isActive
+            ) && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
-                <p className="font-medium">Assessment components not configured</p>
+                <p className="font-medium">
+                  Assessment components not configured
+                </p>
                 <p className="mt-1 text-muted-foreground">
-                  {selectedSubject.name} is assigned to this class, but it has no active assessment components for the current term. Apply the school assessment template to this class-subject pair before entering scores.
+                  {selectedSubject.name} is assigned to this class, but it has
+                  no active assessment components for the current term. Apply
+                  the school assessment template to this class-subject pair
+                  before entering scores.
                 </p>
                 <Link
                   href="/dashboard/assessment-components"
@@ -767,103 +756,113 @@ export default async function ScoreEntryPage({
 
           {selectedSubject &&
             configurationComponents.some((component) => component.isActive) && (
-            <>
-              <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-6">
-                <div>
-                  <h2 className="font-semibold">CBT Examination Results</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Saved results for this learner and subject, retrieved from the same source as Examination Results.
-                  </p>
-                </div>
+              <>
+                <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-6">
+                  <div>
+                    <h2 className="font-semibold">CBT Examination Results</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Saved results for this learner and subject, retrieved from
+                      the same source as Examination Results.
+                    </p>
+                  </div>
 
-                {visibleCbtResults.length === 0 ? (
-                  <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
-                    No saved CBT results were found for this learner and subject.
-                  </p>
-                ) : (
-                  <div className="space-y-3">
-                    {visibleCbtResults.map((result) => {
-                      const exam = result.attempt.exam
-                      const belongsToObjective =
-                        eligibleObjectiveExamIds.has(exam.id)
+                  {visibleCbtResults.length === 0 ? (
+                    <p className="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
+                      No saved CBT results were found for this learner and
+                      subject.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {visibleCbtResults.map((result) => {
+                        const exam = result.attempt.exam
+                        const belongsToObjective = eligibleObjectiveExamIds.has(
+                          exam.id
+                        )
 
-                      const componentMatches =
-                        scoreComponents.some(
+                        const componentMatches = scoreComponents.some(
                           (component) =>
                             component.code === "Obj" &&
                             component.id === exam.assessmentComponentId
                         )
 
-                      const periodMatches =
-                        exam.session === currentSession?.name &&
-                        exam.term === currentTerm?.name
+                        const periodMatches =
+                          exam.session === currentSession?.name &&
+                          exam.term === currentTerm?.name
 
-                      let eligibilityMessage = "Not linked to the configured Objective component."
+                        let eligibilityMessage =
+                          "Not linked to the configured Objective component."
 
-                      if (belongsToObjective) {
-                        eligibilityMessage = "Included in Objective calculation."
-                      } else if (componentMatches && !periodMatches) {
-                        eligibilityMessage = "Different academic session or term."
-                      } else if (exam.assessmentComponentId === null) {
-                        eligibilityMessage = "No assessment component is linked to this examination."
-                      } else if (componentMatches) {
-                        eligibilityMessage = "Not yet included in the completed Objective calculation."
-                      }
+                        if (belongsToObjective) {
+                          eligibilityMessage =
+                            "Included in Objective calculation."
+                        } else if (componentMatches && !periodMatches) {
+                          eligibilityMessage =
+                            "Different academic session or term."
+                        } else if (exam.assessmentComponentId === null) {
+                          eligibilityMessage =
+                            "No assessment component is linked to this examination."
+                        } else if (componentMatches) {
+                          eligibilityMessage =
+                            "Not selected as the latest submitted Objective result."
+                        }
 
-                      return (
-                        <div
-                          key={result.id}
-                          className="rounded-lg border p-3 sm:p-4"
-                        >
-                          <div className="flex flex-col justify-between gap-2 sm:flex-row">
-                            <div>
-                              <p className="font-medium">{exam.title}</p>
-                              <p className="text-sm text-muted-foreground">
-                                {exam.session} · {exam.term}
-                              </p>
+                        return (
+                          <div
+                            key={result.id}
+                            className="rounded-lg border p-3 sm:p-4"
+                          >
+                            <div className="flex flex-col justify-between gap-2 sm:flex-row">
+                              <div>
+                                <p className="font-medium">{exam.title}</p>
+                                <p className="text-sm text-muted-foreground">
+                                  {exam.session} · {exam.term}
+                                </p>
+                              </div>
+
+                              <div className="sm:text-right">
+                                <p className="font-semibold tabular-nums">
+                                  {result.score} / {exam.totalMarks}
+                                </p>
+                                <p className="text-sm text-muted-foreground">
+                                  {result.percentage.toFixed(2)}% · Grade{" "}
+                                  {result.grade}
+                                </p>
+                              </div>
                             </div>
 
-                            <div className="sm:text-right">
-                              <p className="font-semibold tabular-nums">
-                                {result.score} / {exam.totalMarks}
-                              </p>
-                              <p className="text-sm text-muted-foreground">
-                                {result.percentage.toFixed(2)}% · Grade {result.grade}
-                              </p>
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                              <span className="text-xs text-muted-foreground">
+                                {eligibilityMessage}
+                              </span>
+                              <span
+                                className={`rounded-full px-2.5 py-1 text-xs font-medium ${
+                                  belongsToObjective
+                                    ? "bg-green-500/10 text-green-700 dark:text-green-400"
+                                    : "bg-muted text-muted-foreground"
+                                }`}
+                              >
+                                {belongsToObjective
+                                  ? "Objective eligible"
+                                  : "Visible only"}
+                              </span>
                             </div>
                           </div>
+                        )
+                      })}
+                    </div>
+                  )}
+                </section>
 
-                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-                            <span className="text-xs text-muted-foreground">
-                              {eligibilityMessage}
-                            </span>
-                            <span
-                              className={`rounded-full px-2.5 py-1 text-xs font-medium ${
-                                belongsToObjective
-                                  ? "bg-green-500/10 text-green-700 dark:text-green-400"
-                                  : "bg-muted text-muted-foreground"
-                              }`}
-                            >
-                              {belongsToObjective ? "Objective eligible" : "Visible only"}
-                            </span>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </section>
-
-              <LearnerScoreForm
-                key={`${selectedLearner.id}-${selectedSubject.id}-${objectiveExamMode}-${usesCbtObjective}-${hasTheory}-${componentConfigurationKey}`}
-                learnerId={selectedLearner.id}
-                learnerName={`${selectedLearner.firstName} ${selectedLearner.lastName}`}
-                subjectName={selectedSubject.name}
-                components={scoreComponents}
-                gradingScales={gradingScales}
-              />
-            </>
-          )}
+                <LearnerScoreForm
+                  key={`${selectedLearner.id}-${selectedSubject.id}-${objectiveExamMode}-${usesCbtObjective}-${hasTheory}-${componentConfigurationKey}`}
+                  learnerId={selectedLearner.id}
+                  learnerName={`${selectedLearner.firstName} ${selectedLearner.lastName}`}
+                  subjectName={selectedSubject.name}
+                  components={scoreComponents}
+                  gradingScales={gradingScales}
+                />
+              </>
+            )}
         </section>
       )}
     </div>

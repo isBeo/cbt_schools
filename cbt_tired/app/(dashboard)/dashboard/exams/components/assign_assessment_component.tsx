@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useTransition } from "react"
@@ -45,10 +44,7 @@ export default function AssignAssessmentComponent({
     if (!confirmed) return
 
     startTransition(async () => {
-      const result = await assignExamAssessmentComponent(
-        examId,
-        selectedId
-      )
+      const result = await assignExamAssessmentComponent(examId, selectedId)
 
       setMessage(result.message)
 
@@ -102,9 +98,7 @@ export default function AssignAssessmentComponent({
         {isPending ? "Assigning..." : "Assign Component"}
       </Button>
 
-      {message && (
-        <p className="text-xs text-muted-foreground">{message}</p>
-      )}
+      {message && <p className="text-xs text-muted-foreground">{message}</p>}
     </div>
   )
 }

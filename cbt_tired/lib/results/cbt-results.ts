@@ -1,10 +1,7 @@
-
 import { prisma } from "@/lib/prisma"
 import type { Prisma } from "@/lib/generated/prisma/client"
 
-export async function getCbtResults(
-  where: Prisma.ResultWhereInput
-) {
+export async function getCbtResults(where: Prisma.ResultWhereInput) {
   const results = await prisma.result.findMany({
     where,
     select: {

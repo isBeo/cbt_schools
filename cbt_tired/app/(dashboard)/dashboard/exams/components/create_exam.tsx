@@ -1,4 +1,3 @@
-
 "use client"
 
 import { createExam } from "@/app/actions/exam"
@@ -53,17 +52,14 @@ export default function CreateExam({
 
   const filteredComponents = assessmentComponents.filter(
     (item) =>
-      item.classId === Number(classId) &&
-      item.subjectId === Number(subjectId)
+      item.classId === Number(classId) && item.subjectId === Number(subjectId)
   )
 
   const selectedComponent = filteredComponents.find(
     (item) => item.id === Number(assessmentComponentId)
   )
 
-  const selectedSubject = subjects.find(
-    (item) => item.id === Number(subjectId)
-  )
+  const selectedSubject = subjects.find((item) => item.id === Number(subjectId))
 
   const selectedMarks = bankQuestions
     .filter((question) => selectedQuestionIds.includes(question.id))
@@ -125,7 +121,8 @@ export default function CreateExam({
           </div>
 
           <div className="rounded-md bg-muted/50 p-3 text-sm text-muted-foreground md:col-span-2">
-            The active academic session and term are applied automatically when this examination is created.
+            The active academic session and term are applied automatically when
+            this examination is created.
           </div>
 
           <div>
@@ -200,9 +197,7 @@ export default function CreateExam({
           </div>
 
           <div>
-            <Label htmlFor="assessmentComponentId">
-              Assessment Component
-            </Label>
+            <Label htmlFor="assessmentComponentId">Assessment Component</Label>
 
             <select
               id="assessmentComponentId"
@@ -217,8 +212,7 @@ export default function CreateExam({
 
               {filteredComponents.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.name} — {item.maxScore} marks (
-                  {item.weightPercentage}%)
+                  {item.name} — {item.maxScore} marks ({item.weightPercentage}%)
                 </option>
               ))}
             </select>
@@ -281,12 +275,13 @@ export default function CreateExam({
               Total: {selectedMarks} marks
             </p>
 
-            {selectedComponent && selectedMarks > selectedComponent.maxScore && (
-              <p className="text-sm text-destructive">
-                Selected questions exceed this component's maximum allocation
-                of {selectedComponent.maxScore} marks.
-              </p>
-            )}
+            {selectedComponent &&
+              selectedMarks > selectedComponent.maxScore && (
+                <p className="text-sm text-destructive">
+                  Selected questions exceed this component's maximum allocation
+                  of {selectedComponent.maxScore} marks.
+                </p>
+              )}
           </div>
 
           <div className="md:col-span-2">

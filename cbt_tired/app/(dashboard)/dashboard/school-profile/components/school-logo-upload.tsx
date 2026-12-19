@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useEffect, useState, useTransition } from "react"
@@ -20,16 +19,12 @@ export function SchoolLogoUpload({ currentLogoUrl }: Props) {
     }
   }, [preview])
 
-  function handleFileChange(
-    event: React.ChangeEvent<HTMLInputElement>
-  ) {
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const selectedFile = event.target.files?.[0] ?? null
 
     setFile(selectedFile)
     setMessage("")
-    setPreview(
-      selectedFile ? URL.createObjectURL(selectedFile) : null
-    )
+    setPreview(selectedFile ? URL.createObjectURL(selectedFile) : null)
   }
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -80,7 +75,10 @@ export function SchoolLogoUpload({ currentLogoUrl }: Props) {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label htmlFor="school-logo" className="mb-2 block text-sm font-medium">
+          <label
+            htmlFor="school-logo"
+            className="mb-2 block text-sm font-medium"
+          >
             Choose logo
           </label>
 

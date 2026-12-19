@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useTransition } from "react"
@@ -10,11 +9,7 @@ type SchoolClass = {
   name: string
 }
 
-export default function CreateStudent({
-  classes,
-}: {
-  classes: SchoolClass[]
-}) {
+export default function CreateStudent({ classes }: { classes: SchoolClass[] }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
 

@@ -1,4 +1,3 @@
-
 "use server"
 
 import { auth } from "@/auth"
@@ -22,12 +21,48 @@ async function getSchoolAdmin() {
 }
 
 const DEFAULT_COMPONENTS = [
-  { code: "FIRST_TEST", name: "1st Test", maxScore: 10, weightPercentage: 10, sortOrder: 1 },
-  { code: "SECOND_TEST", name: "2nd Test", maxScore: 15, weightPercentage: 15, sortOrder: 2 },
-  { code: "ASSIGNMENT", name: "Assignment", maxScore: 5, weightPercentage: 5, sortOrder: 3 },
-  { code: "CLASS_ACTIVITIES", name: "Class Activities", maxScore: 10, weightPercentage: 10, sortOrder: 4 },
-  { code: "Obj", name: "Objective", maxScore: 20, weightPercentage: 20, sortOrder: 5 },
-  { code: "Theory", name: "Theory", maxScore: 40, weightPercentage: 40, sortOrder: 6 },
+  {
+    code: "FIRST_TEST",
+    name: "1st Test",
+    maxScore: 10,
+    weightPercentage: 10,
+    sortOrder: 1,
+  },
+  {
+    code: "SECOND_TEST",
+    name: "2nd Test",
+    maxScore: 15,
+    weightPercentage: 15,
+    sortOrder: 2,
+  },
+  {
+    code: "ASSIGNMENT",
+    name: "Assignment",
+    maxScore: 5,
+    weightPercentage: 5,
+    sortOrder: 3,
+  },
+  {
+    code: "CLASS_ACTIVITIES",
+    name: "Class Activities",
+    maxScore: 10,
+    weightPercentage: 10,
+    sortOrder: 4,
+  },
+  {
+    code: "Obj",
+    name: "Objective",
+    maxScore: 20,
+    weightPercentage: 20,
+    sortOrder: 5,
+  },
+  {
+    code: "Theory",
+    name: "Theory",
+    maxScore: 40,
+    weightPercentage: 40,
+    sortOrder: 6,
+  },
 ]
 
 export async function createAssessmentComponent(formData: FormData) {
@@ -237,147 +272,148 @@ export async function applyAssessmentTemplate() {
   try {
     const result = await prisma.$transaction(
       async (tx) => {
-      const [currentSession, currentTerm, template] = await Promise.all([
-        tx.academicSession.findFirst({
-          where: { schoolId: admin.schoolId, isCurrent: true },
-        }),
-        tx.academicTerm.findFirst({
+        const [currentSession, currentTerm, template] = await Promise.all([
+          tx.academicSession.findFirst({
+            where: { schoolId: admin.schoolId, isCurrent: true },
+          }),
+          tx.academicTerm.findFirst({
+            where: {
+              schoolId: admin.schoolId,
+              isCurrent: true,
+              session: { isCurrent: true },
+            },
+          }),
+          tx.assessmentTemplate.findFirst({
+            where: { schoolId: admin.schoolId, isActive: true },
+            include: {
+              components: { orderBy: { sortOrder: "asc" } },
+            },
+            orderBy: { version: "desc" },
+          }),
+        ])
+
+        if (!currentSession || !currentTerm) {
+          return {
+            success: false,
+            message: "Set the current academic session and term first.",
+          }
+        }
+
+        if (currentTerm.sessionId !== currentSession.id) {
+          return {
+            success: false,
+            message: "The current term does not belong to the current session.",
+          }
+        }
+
+        if (!template || template.components.length === 0) {
+          return {
+            success: false,
+            message: "Create an assessment template before applying it.",
+          }
+        }
+
+        const totalWeight = template.components.reduce(
+          (total, component) => total + Number(component.weightPercentage),
+          0
+        )
+
+        if (Math.abs(totalWeight - 100) > 0.001) {
+          return {
+            success: false,
+            message: `The template weights must total 100%. Current total: ${totalWeight}%.`,
+          }
+        }
+
+        if (
+          template.components.some(
+            (component) =>
+              Number(component.maxScore) <= 0 ||
+              Number(component.weightPercentage) <= 0
+          )
+        ) {
+          return {
+            success: false,
+            message: "The template contains invalid component values.",
+          }
+        }
+
+        // Only include assignments where both records belong to this school.
+        const assignments = await tx.classSubject.findMany({
           where: {
             schoolId: admin.schoolId,
-            isCurrent: true,
-            session: { isCurrent: true },
+            class: { schoolId: admin.schoolId },
+            subject: { schoolId: admin.schoolId },
           },
-        }),
-        tx.assessmentTemplate.findFirst({
-          where: { schoolId: admin.schoolId, isActive: true },
-          include: {
-            components: { orderBy: { sortOrder: "asc" } },
+          select: {
+            classId: true,
+            subjectId: true,
           },
-          orderBy: { version: "desc" },
-        }),
-      ])
+        })
 
-      if (!currentSession || !currentTerm) {
-        return {
-          success: false,
-          message: "Set the current academic session and term first.",
+        if (assignments.length === 0) {
+          return {
+            success: false,
+            message: "No class-subject teacher assignments were found.",
+          }
         }
-      }
 
-      if (currentTerm.sessionId !== currentSession.id) {
-        return {
-          success: false,
-          message: "The current term does not belong to the current session.",
-        }
-      }
+        const existing = await tx.assessmentComponent.findMany({
+          where: {
+            schoolId: admin.schoolId,
+            sessionId: currentSession.id,
+            termId: currentTerm.id,
+          },
+          select: {
+            classId: true,
+            subjectId: true,
+          },
+        })
 
-      if (!template || template.components.length === 0) {
-        return {
-          success: false,
-          message: "Create an assessment template before applying it.",
-        }
-      }
-
-      const totalWeight = template.components.reduce(
-        (total, component) => total + Number(component.weightPercentage),
-        0
-      )
-
-      if (Math.abs(totalWeight - 100) > 0.001) {
-        return {
-          success: false,
-          message: `The template weights must total 100%. Current total: ${totalWeight}%.`,
-        }
-      }
-
-      if (
-        template.components.some(
-          (component) =>
-            Number(component.maxScore) <= 0 ||
-            Number(component.weightPercentage) <= 0
+        const existingPairs = new Set(
+          existing.map((item) => `${item.classId}:${item.subjectId}`)
         )
-      ) {
-        return {
-          success: false,
-          message: "The template contains invalid component values.",
+
+        const eligiblePairs = assignments.filter(
+          (pair) => !existingPairs.has(`${pair.classId}:${pair.subjectId}`)
+        )
+
+        const skippedPairs = assignments.length - eligiblePairs.length
+
+        if (eligiblePairs.length === 0) {
+          return {
+            success: true,
+            createdPairs: 0,
+            skippedPairs,
+            message:
+              "No new configurations were created. All assigned pairs already have assessment components.",
+          }
         }
-      }
 
-      // Only include assignments where both records belong to this school.
-     const assignments = await tx.classSubject.findMany({
-  where: {
-    schoolId: admin.schoolId,
-    class: { schoolId: admin.schoolId },
-    subject: { schoolId: admin.schoolId },
-  },
-  select: {
-    classId: true,
-    subjectId: true,
-  },
-})
+        const rows = eligiblePairs.flatMap((pair) =>
+          template.components.map((component) => ({
+            name: component.name,
+            maxScore: component.maxScore,
+            weightPercentage: component.weightPercentage,
+            sortOrder: component.sortOrder,
+            isActive: true,
+            schoolId: admin.schoolId,
+            classId: pair.classId,
+            subjectId: pair.subjectId,
+            sessionId: currentSession.id,
+            termId: currentTerm.id,
+            templateComponentId: component.id,
+          }))
+        )
 
-      if (assignments.length === 0) {
-        return {
-          success: false,
-          message: "No class-subject teacher assignments were found.",
-        }
-      }
+        await tx.assessmentComponent.createMany({ data: rows })
 
-      const existing = await tx.assessmentComponent.findMany({
-        where: {
-          schoolId: admin.schoolId,
-          sessionId: currentSession.id,
-          termId: currentTerm.id,
-        },
-        select: {
-          classId: true,
-          subjectId: true,
-        },
-      })
-
-      const existingPairs = new Set(
-        existing.map((item) => `${item.classId}:${item.subjectId}`)
-      )
-
-      const eligiblePairs = assignments.filter(
-        (pair) => !existingPairs.has(`${pair.classId}:${pair.subjectId}`)
-      )
-
-      const skippedPairs = assignments.length - eligiblePairs.length
-
-      if (eligiblePairs.length === 0) {
         return {
           success: true,
-          createdPairs: 0,
+          createdPairs: eligiblePairs.length,
           skippedPairs,
-          message: "No new configurations were created. All assigned pairs already have assessment components.",
+          message: `Template applied to ${eligiblePairs.length} class-subject pair(s). ${skippedPairs} existing pair(s) skipped.`,
         }
-      }
-
-      const rows = eligiblePairs.flatMap((pair) =>
-        template.components.map((component) => ({
-          name: component.name,
-          maxScore: component.maxScore,
-          weightPercentage: component.weightPercentage,
-          sortOrder: component.sortOrder,
-          isActive: true,
-          schoolId: admin.schoolId,
-          classId: pair.classId,
-          subjectId: pair.subjectId,
-          sessionId: currentSession.id,
-          termId: currentTerm.id,
-          templateComponentId: component.id,
-        }))
-      )
-
-      await tx.assessmentComponent.createMany({ data: rows })
-
-      return {
-        success: true,
-        createdPairs: eligiblePairs.length,
-        skippedPairs,
-        message: `Template applied to ${eligiblePairs.length} class-subject pair(s). ${skippedPairs} existing pair(s) skipped.`,
-      }
       },
       {
         maxWait: 30_000,
@@ -397,8 +433,6 @@ export async function applyAssessmentTemplate() {
     }
   }
 }
-
-
 
 export async function resetCurrentTermAssessments(
   confirmationPhrase: string,
@@ -452,7 +486,8 @@ export async function resetCurrentTermAssessments(
   if (!expectedSnapshot || !Array.isArray(expectedSnapshot.pairs)) {
     return {
       success: false,
-      message: "The reset preview is invalid. Refresh the page and review it again.",
+      message:
+        "The reset preview is invalid. Refresh the page and review it again.",
     }
   }
 
@@ -469,28 +504,27 @@ export async function resetCurrentTermAssessments(
   try {
     const result = await prisma.$transaction(
       async (tx) => {
-        const [currentSession, currentTerm, template] =
-          await Promise.all([
-            tx.academicSession.findFirst({
-              where: { schoolId, isCurrent: true },
-            }),
-            tx.academicTerm.findFirst({
-              where: {
-                schoolId,
-                isCurrent: true,
-                session: { isCurrent: true },
+        const [currentSession, currentTerm, template] = await Promise.all([
+          tx.academicSession.findFirst({
+            where: { schoolId, isCurrent: true },
+          }),
+          tx.academicTerm.findFirst({
+            where: {
+              schoolId,
+              isCurrent: true,
+              session: { isCurrent: true },
+            },
+          }),
+          tx.assessmentTemplate.findFirst({
+            where: { schoolId, isActive: true },
+            include: {
+              components: {
+                orderBy: { sortOrder: "asc" },
               },
-            }),
-            tx.assessmentTemplate.findFirst({
-              where: { schoolId, isActive: true },
-              include: {
-                components: {
-                  orderBy: { sortOrder: "asc" },
-                },
-              },
-              orderBy: { version: "desc" },
-            }),
-          ])
+            },
+            orderBy: { version: "desc" },
+          }),
+        ])
 
         if (!currentSession || !currentTerm) {
           throw new Error(
@@ -508,8 +542,18 @@ export async function resetCurrentTermAssessments(
           { code: "FIRST_TEST", name: "1st Test", maxScore: 10, weight: 10 },
           { code: "SECOND_TEST", name: "2nd Test", maxScore: 15, weight: 15 },
           { code: "ASSIGNMENT", name: "Assignment", maxScore: 5, weight: 5 },
-          { code: "CLASS_ACTIVITIES", name: "Class Activities", maxScore: 10, weight: 10 },
-          { code: "EXAMINATION", name: "Examination", maxScore: 60, weight: 60 },
+          {
+            code: "CLASS_ACTIVITIES",
+            name: "Class Activities",
+            maxScore: 10,
+            weight: 10,
+          },
+          {
+            code: "EXAMINATION",
+            name: "Examination",
+            maxScore: 60,
+            weight: 60,
+          },
         ]
 
         if (
@@ -597,11 +641,7 @@ export async function resetCurrentTermAssessments(
               class: { select: { name: true } },
               subject: { select: { name: true } },
             },
-            orderBy: [
-              { classId: "asc" },
-              { subjectId: "asc" },
-              { id: "asc" },
-            ],
+            orderBy: [{ classId: "asc" }, { subjectId: "asc" }, { id: "asc" }],
           }),
 
           // Independently find every CBT examination linked to a component
@@ -697,8 +737,7 @@ export async function resetCurrentTermAssessments(
 
         const assignmentKeys = new Set(
           assignments.map(
-            (assignment) =>
-              `${assignment.classId}:${assignment.subjectId}`
+            (assignment) => `${assignment.classId}:${assignment.subjectId}`
           )
         )
 
@@ -766,15 +805,13 @@ export async function resetCurrentTermAssessments(
 
           const validExistingLink =
             exam.assessmentComponentId === null ||
-            (
-              linked !== null &&
+            (linked !== null &&
               linked.id === exam.assessmentComponentId &&
               linked.schoolId === schoolId &&
               linked.classId === exam.classId &&
               linked.subjectId === exam.subjectId &&
               linked.sessionId === currentSession.id &&
-              linked.termId === currentTerm.id
-            )
+              linked.termId === currentTerm.id)
 
           if (validExistingLink) {
             pair.reconnectableCbtExamCount += 1
@@ -853,40 +890,28 @@ export async function resetCurrentTermAssessments(
             ),
             cbtExamCount: pair.examIds.length,
             cbtAllocatedMarks: pair.allocatedMarks,
-            reconnectableCbtExamCount:
-              pair.reconnectableCbtExamCount,
-            externallyLinkedCbtExamCount:
-              pair.externallyLinkedCbtExamCount,
+            reconnectableCbtExamCount: pair.reconnectableCbtExamCount,
+            externallyLinkedCbtExamCount: pair.externallyLinkedCbtExamCount,
             exceedsExaminationLimit: pair.allocatedMarks > 60,
           }))
-          .sort(
-            (a, b) =>
-              a.classId - b.classId || a.subjectId - b.subjectId
-          )
+          .sort((a, b) => a.classId - b.classId || a.subjectId - b.subjectId)
 
         const expectedPairs = expectedSnapshot.pairs
           .map((pair) => ({
             ...pair,
           }))
-          .sort(
-            (a, b) =>
-              a.classId - b.classId || a.subjectId - b.subjectId
-          )
+          .sort((a, b) => a.classId - b.classId || a.subjectId - b.subjectId)
 
         const countsMatch = Object.keys(actualCounts).every((key) => {
           const countKey = key as keyof typeof actualCounts
 
-          return (
-            actualCounts[countKey] ===
-            expectedSnapshot.counts[countKey]
-          )
+          return actualCounts[countKey] === expectedSnapshot.counts[countKey]
         })
 
         const pairsMatch =
           JSON.stringify(actualPairs) === JSON.stringify(expectedPairs)
 
-        const pairCountMatches =
-          pairList.length === expectedSnapshot.pairCount
+        const pairCountMatches = pairList.length === expectedSnapshot.pairCount
 
         const componentCountMatches =
           pairList.length * template.components.length ===
@@ -930,89 +955,86 @@ export async function resetCurrentTermAssessments(
           },
         })
 
-       // Prepare all assessment components for a single bulk insert.
-const componentRows = pairList.flatMap((pair) =>
-  template.components.map((component) => ({
-    name: component.name,
-    maxScore: component.maxScore,
-    weightPercentage: component.weightPercentage,
-    sortOrder: component.sortOrder,
-    isActive: true,
-    schoolId,
-    classId: pair.classId,
-    subjectId: pair.subjectId,
-    sessionId: currentSession.id,
-    termId: currentTerm.id,
-    templateComponentId: component.id,
-  }))
-)
+        // Prepare all assessment components for a single bulk insert.
+        const componentRows = pairList.flatMap((pair) =>
+          template.components.map((component) => ({
+            name: component.name,
+            maxScore: component.maxScore,
+            weightPercentage: component.weightPercentage,
+            sortOrder: component.sortOrder,
+            isActive: true,
+            schoolId,
+            classId: pair.classId,
+            subjectId: pair.subjectId,
+            sessionId: currentSession.id,
+            termId: currentTerm.id,
+            templateComponentId: component.id,
+          }))
+        )
 
-const expectedComponentCount =
-  pairList.length * template.components.length
+        const expectedComponentCount =
+          pairList.length * template.components.length
 
-const createdCount = await tx.assessmentComponent.createMany({
-  data: componentRows,
-})
+        const createdCount = await tx.assessmentComponent.createMany({
+          data: componentRows,
+        })
 
-if (createdCount.count !== expectedComponentCount) {
-  throw new Error(
-    "Not all assessment components were created. The reset has been cancelled."
-  )
-}
+        if (createdCount.count !== expectedComponentCount) {
+          throw new Error(
+            "Not all assessment components were created. The reset has been cancelled."
+          )
+        }
 
-// Retrieve generated IDs so CBT examinations can be reconnected.
-const createdComponents = await tx.assessmentComponent.findMany({
-  where: {
-    schoolId,
-    sessionId: currentSession.id,
-    termId: currentTerm.id,
-    templateComponentId: {
-      in: template.components.map((component) => component.id),
-    },
-  },
-  select: {
-    id: true,
-    classId: true,
-    subjectId: true,
-    templateComponentId: true,
-  },
-})
+        // Retrieve generated IDs so CBT examinations can be reconnected.
+        const createdComponents = await tx.assessmentComponent.findMany({
+          where: {
+            schoolId,
+            sessionId: currentSession.id,
+            termId: currentTerm.id,
+            templateComponentId: {
+              in: template.components.map((component) => component.id),
+            },
+          },
+          select: {
+            id: true,
+            classId: true,
+            subjectId: true,
+            templateComponentId: true,
+          },
+        })
 
-if (createdComponents.length !== expectedComponentCount) {
-  throw new Error(
-    "Unable to verify all newly created assessment components. The reset has been cancelled."
-  )
-}
+        if (createdComponents.length !== expectedComponentCount) {
+          throw new Error(
+            "Unable to verify all newly created assessment components. The reset has been cancelled."
+          )
+        }
 
-const examinationTemplateComponent = template.components.find(
-  (component) => component.code === "EXAMINATION"
-)
+        const examinationTemplateComponent = template.components.find(
+          (component) => component.code === "EXAMINATION"
+        )
 
-if (!examinationTemplateComponent) {
-  throw new Error(
-    "The active template has no Examination component."
-  )
-}
+        if (!examinationTemplateComponent) {
+          throw new Error("The active template has no Examination component.")
+        }
 
-const examinationComponents = new Map<string, number>()
+        const examinationComponents = new Map<string, number>()
 
-for (const component of createdComponents) {
-  if (
-    component.templateComponentId ===
-    examinationTemplateComponent.id
-  ) {
-    examinationComponents.set(
-      `${component.classId}:${component.subjectId}`,
-      component.id
-    )
-  }
-}
+        for (const component of createdComponents) {
+          if (
+            component.templateComponentId === examinationTemplateComponent.id
+          ) {
+            examinationComponents.set(
+              `${component.classId}:${component.subjectId}`,
+              component.id
+            )
+          }
+        }
 
-if (examinationComponents.size !== pairList.length) {
-  throw new Error(
-    "Unable to verify the Examination component for every class-subject pair."
-  )
-}        // Reconnect the same CBT examinations. No CBT exam, question,
+        if (examinationComponents.size !== pairList.length) {
+          throw new Error(
+            "Unable to verify the Examination component for every class-subject pair."
+          )
+        } // Reconnect the same CBT examinations. No CBT exam, question,
         // attempt, answer, Result or ResultDetail is deleted or modified.
         let reconnectedCbtExams = 0
 
@@ -1100,8 +1122,7 @@ if (examinationComponents.size !== pairList.length) {
         return {
           success: true,
           pairCount: pairList.length,
-          createdComponents:
-            pairList.length * template.components.length,
+          createdComponents: pairList.length * template.components.length,
           deletedAssessmentComponents: assessmentComponentCount,
           deletedManualExams: manualExamCount,
           deletedManualScores: manualScoreCount,
@@ -1112,7 +1133,7 @@ if (examinationComponents.size !== pairList.length) {
             `class-subject pairs. ${reconnectedCbtExams} CBT examinations were reconnected.`,
         }
       },
-           {
+      {
         isolationLevel: "Serializable",
         maxWait: 30_000,
         timeout: 120_000,
@@ -1138,8 +1159,6 @@ if (examinationComponents.size !== pairList.length) {
     }
   }
 }
-
-
 
 export async function migrateAssessmentComponentsToObjectiveTheory() {
   const session = await auth()
@@ -1168,33 +1187,34 @@ export async function migrateAssessmentComponentsToObjectiveTheory() {
   try {
     const result = await prisma.$transaction(
       async (tx) => {
-        const [currentSession, currentTerm, template] =
-          await Promise.all([
-            tx.academicSession.findFirst({
-              where: { schoolId, isCurrent: true },
-            }),
-            tx.academicTerm.findFirst({
-              where: {
-                schoolId,
-                isCurrent: true,
-                session: { isCurrent: true },
-              },
-            }),
-            tx.assessmentTemplate.findFirst({
-              where: { schoolId, isActive: true },
-              include: {
-                components: true,
-              },
-              orderBy: { version: "desc" },
-            }),
-          ])
+        const [currentSession, currentTerm, template] = await Promise.all([
+          tx.academicSession.findFirst({
+            where: { schoolId, isCurrent: true },
+          }),
+          tx.academicTerm.findFirst({
+            where: {
+              schoolId,
+              isCurrent: true,
+              session: { isCurrent: true },
+            },
+          }),
+          tx.assessmentTemplate.findFirst({
+            where: { schoolId, isActive: true },
+            include: {
+              components: true,
+            },
+            orderBy: { version: "desc" },
+          }),
+        ])
 
         if (!currentSession || !currentTerm) {
           throw new Error("The current academic session and term are required.")
         }
 
         if (currentTerm.sessionId !== currentSession.id) {
-          throw new Error("The current term does not belong to the current session.")
+          throw new Error(
+            "The current term does not belong to the current session."
+          )
         }
 
         if (!template) {
@@ -1205,7 +1225,12 @@ export async function migrateAssessmentComponentsToObjectiveTheory() {
           { code: "FIRST_TEST", name: "1st Test", max: 10, weight: 10 },
           { code: "SECOND_TEST", name: "2nd Test", max: 15, weight: 15 },
           { code: "ASSIGNMENT", name: "Assignment", max: 5, weight: 5 },
-          { code: "CLASS_ACTIVITIES", name: "Class Activities", max: 10, weight: 10 },
+          {
+            code: "CLASS_ACTIVITIES",
+            name: "Class Activities",
+            max: 10,
+            weight: 10,
+          },
           { code: "Obj", name: "Objective", max: 20, weight: 20 },
           { code: "Theory", name: "Theory", max: 40, weight: 40 },
         ]
@@ -1239,7 +1264,9 @@ export async function migrateAssessmentComponentsToObjectiveTheory() {
         )
 
         if (!objectiveTemplate || !theoryTemplate) {
-          throw new Error("Objective or Theory template configuration is missing.")
+          throw new Error(
+            "Objective or Theory template configuration is missing."
+          )
         }
 
         const oldComponents = await tx.assessmentComponent.findMany({

@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useTransition } from "react"
@@ -24,7 +23,8 @@ export default function ArchiveStudent({
     if (!confirmed) return
 
     const reason =
-      window.prompt("Optional: Enter a reason for archiving this student.") ?? ""
+      window.prompt("Optional: Enter a reason for archiving this student.") ??
+      ""
 
     setMessage("")
 
@@ -51,9 +51,7 @@ export default function ArchiveStudent({
       </button>
 
       {message && (
-        <p className="max-w-52 text-xs text-muted-foreground">
-          {message}
-        </p>
+        <p className="max-w-52 text-xs text-muted-foreground">{message}</p>
       )}
     </div>
   )

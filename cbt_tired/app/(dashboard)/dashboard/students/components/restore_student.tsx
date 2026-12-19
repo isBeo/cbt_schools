@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useTransition } from "react"
@@ -48,9 +47,7 @@ export default function RestoreStudent({
       </button>
 
       {message && (
-        <p className="max-w-52 text-xs text-muted-foreground">
-          {message}
-        </p>
+        <p className="max-w-52 text-xs text-muted-foreground">{message}</p>
       )}
     </div>
   )

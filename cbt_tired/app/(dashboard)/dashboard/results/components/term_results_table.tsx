@@ -1,4 +1,3 @@
-
 import Link from "next/link"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
@@ -54,9 +53,7 @@ export default async function TermResultsTable({
   const classId = Number(selectedClassId)
 
   const validClassId =
-    Number.isInteger(classId) && classId > 0
-      ? classId
-      : undefined
+    Number.isInteger(classId) && classId > 0 ? classId : undefined
 
   const termResults = await prisma.termResult.findMany({
     where: {
@@ -115,8 +112,7 @@ export default async function TermResultsTable({
     result.subjectResults
       .filter(
         (subjectResult) =>
-          !validSubjectId ||
-          subjectResult.subject.id === validSubjectId
+          !validSubjectId || subjectResult.subject.id === validSubjectId
       )
       .map((subjectResult) => ({
         termResult: result,
@@ -129,23 +125,15 @@ export default async function TermResultsTable({
   )
 
   const availableNames = Array.from(
-    new Set(
-      allComponentResults.map(
-        (component) => component.componentName
-      )
-    )
+    new Set(allComponentResults.map((component) => component.componentName))
   )
 
   // Keep the six configured components in a predictable order.
   // Any unexpected legacy names are displayed after them.
   const componentNames = [
-    ...REQUIRED_COMPONENT_ORDER.filter((name) =>
-      availableNames.includes(name)
-    ),
+    ...REQUIRED_COMPONENT_ORDER.filter((name) => availableNames.includes(name)),
     ...availableNames
-      .filter(
-        (name) => !REQUIRED_COMPONENT_ORDER.includes(name)
-      )
+      .filter((name) => !REQUIRED_COMPONENT_ORDER.includes(name))
       .sort((a, b) => a.localeCompare(b)),
   ]
 
@@ -157,26 +145,17 @@ export default async function TermResultsTable({
     return {
       name,
       maxMarks: component ? Number(component.maxScore) : 0,
-      weight: component
-        ? Number(component.weightPercentage)
-        : 0,
+      weight: component ? Number(component.weightPercentage) : 0,
     }
   })
 
   return (
     <div className="space-y-4">
       <form method="GET" className="flex flex-wrap items-end gap-3">
-        <input
-          type="hidden"
-          name="classId"
-          value={validClassId ?? ""}
-        />
+        <input type="hidden" name="classId" value={validClassId ?? ""} />
 
         <div className="flex flex-col gap-1">
-          <label
-            htmlFor="termSubjectId"
-            className="text-sm font-medium"
-          >
+          <label htmlFor="termSubjectId" className="text-sm font-medium">
             Filter term results by subject
           </label>
 
@@ -206,8 +185,8 @@ export default async function TermResultsTable({
 
       {displayedRows.length === 0 ? (
         <p className="rounded-md border p-6 text-sm text-muted-foreground">
-          No calculated term results found for this class, subject and
-          academic period. Calculate term results first.
+          No calculated term results found for this class, subject and academic
+          period. Calculate term results first.
         </p>
       ) : (
         <>
@@ -229,22 +208,13 @@ export default async function TermResultsTable({
             <table className="w-full min-w-[1100px] text-sm">
               <thead className="bg-muted">
                 <tr>
-                  <th className="px-3 py-3 text-left">
-                    Student
-                  </th>
+                  <th className="px-3 py-3 text-left">Student</th>
 
-                  <th className="px-3 py-3 text-left">
-                    Subject
-                  </th>
+                  <th className="px-3 py-3 text-left">Subject</th>
 
                   {componentHeaders.map((component) => (
-                    <th
-                      key={component.name}
-                      className="px-2 py-3 text-center"
-                    >
-                      <div className="font-semibold">
-                        {component.name}
-                      </div>
+                    <th key={component.name} className="px-2 py-3 text-center">
+                      <div className="font-semibold">{component.name}</div>
 
                       <div className="text-xs font-normal text-muted-foreground">
                         Marks: {formatScore(component.maxMarks)}
@@ -256,37 +226,21 @@ export default async function TermResultsTable({
                     </th>
                   ))}
 
-                  <th className="px-3 py-3 text-center">
-                    Subject Total
-                  </th>
+                  <th className="px-3 py-3 text-center">Subject Total</th>
 
-                  <th className="px-3 py-3 text-center">
-                    Percentage
-                  </th>
+                  <th className="px-3 py-3 text-center">Percentage</th>
 
-                  <th className="px-3 py-3 text-center">
-                    Grade
-                  </th>
+                  <th className="px-3 py-3 text-center">Grade</th>
 
-                  <th className="px-3 py-3 text-left">
-                    Remark
-                  </th>
+                  <th className="px-3 py-3 text-left">Remark</th>
 
-                  <th className="px-3 py-3 text-center">
-                    Subject Position
-                  </th>
+                  <th className="px-3 py-3 text-center">Subject Position</th>
 
-                  <th className="px-3 py-3 text-center">
-                    Term Average
-                  </th>
+                  <th className="px-3 py-3 text-center">Term Average</th>
 
-                  <th className="px-3 py-3 text-center">
-                    Class Position
-                  </th>
+                  <th className="px-3 py-3 text-center">Class Position</th>
 
-                  <th className="px-3 py-3 text-center">
-                    Status
-                  </th>
+                  <th className="px-3 py-3 text-center">Status</th>
                 </tr>
               </thead>
 
@@ -310,15 +264,12 @@ export default async function TermResultsTable({
                       </Link>
                     </td>
 
-                    <td className="px-3 py-3">
-                      {subjectResult.subject.name}
-                    </td>
+                    <td className="px-3 py-3">{subjectResult.subject.name}</td>
 
                     {componentNames.map((name) => {
-                      const component =
-                        subjectResult.componentResults.find(
-                          (item) => item.componentName === name
-                        )
+                      const component = subjectResult.componentResults.find(
+                        (item) => item.componentName === name
+                      )
 
                       return (
                         <td
@@ -344,9 +295,7 @@ export default async function TermResultsTable({
                       {subjectResult.grade}
                     </td>
 
-                    <td className="px-3 py-3">
-                      {subjectResult.remark}
-                    </td>
+                    <td className="px-3 py-3">{subjectResult.remark}</td>
 
                     <td className="px-3 py-3 text-center">
                       {subjectResult.position ?? "—"}
@@ -379,9 +328,9 @@ export default async function TermResultsTable({
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Assessment columns display normalized marks against each
-            component's configured maximum. The weight percentage is
-            shown in each column heading.
+            Assessment columns display normalized marks against each component's
+            configured maximum. The weight percentage is shown in each column
+            heading.
           </p>
         </>
       )}

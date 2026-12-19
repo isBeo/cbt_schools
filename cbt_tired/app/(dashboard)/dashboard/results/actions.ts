@@ -1,4 +1,3 @@
-
 "use server"
 
 import { auth } from "@/auth"
@@ -28,9 +27,7 @@ function getCompetitionPosition(
   return values.filter((item) => item.score > current.score).length + 1
 }
 
-export async function calculateTermResults(
-  input: CalculateTermResultsInput
-) {
+export async function calculateTermResults(input: CalculateTermResultsInput) {
   const session = await auth()
 
   if (
@@ -64,25 +61,24 @@ export async function calculateTermResults(
   try {
     const summary = await prisma.$transaction(
       async (tx) => {
-        const [schoolClass, academicSession, academicTerm] =
-          await Promise.all([
-            tx.class.findFirst({
-              where: { id: input.classId, schoolId },
-              select: { id: true, name: true },
-            }),
-            tx.academicSession.findFirst({
-              where: { id: input.sessionId, schoolId },
-              select: { id: true, name: true },
-            }),
-            tx.academicTerm.findFirst({
-              where: {
-                id: input.termId,
-                schoolId,
-                sessionId: input.sessionId,
-              },
-              select: { id: true, name: true },
-            }),
-          ])
+        const [schoolClass, academicSession, academicTerm] = await Promise.all([
+          tx.class.findFirst({
+            where: { id: input.classId, schoolId },
+            select: { id: true, name: true },
+          }),
+          tx.academicSession.findFirst({
+            where: { id: input.sessionId, schoolId },
+            select: { id: true, name: true },
+          }),
+          tx.academicTerm.findFirst({
+            where: {
+              id: input.termId,
+              schoolId,
+              sessionId: input.sessionId,
+            },
+            select: { id: true, name: true },
+          }),
+        ])
 
         if (!schoolClass || !academicSession || !academicTerm) {
           throw new Error(
@@ -110,9 +106,6 @@ export async function calculateTermResults(
           )
         }
 
-        // The registered class curriculum is the source of truth for
-        // subjects included in official results. Teacher assignments govern
-        // teaching access, not whether a subject belongs to the class.
         const classSubjects = await tx.classSubject.findMany({
           where: {
             schoolId,
@@ -138,9 +131,8 @@ export async function calculateTermResults(
           )
         }
 
-        const subjectIds = classSubjects.map(
-          (item) => item.subjectId
-        )
+        const subjectIds = classSubjects.map((item) => item.subjectId)
+        const studentIds = students.map((student) => student.id)
 
         const [gradingScales, configurations, allComponents] =
           await Promise.all([
@@ -181,6 +173,7 @@ export async function calculateTermResults(
                 exams: {
                   select: {
                     id: true,
+                    replacedByExamId: true,
                     title: true,
                     classId: true,
                     subjectId: true,
@@ -191,9 +184,7 @@ export async function calculateTermResults(
                     },
                     attempts: {
                       where: {
-                        studentId: {
-                          in: students.map((student) => student.id),
-                        },
+                        studentId: { in: studentIds },
                       },
                       select: {
                         studentId: true,
@@ -208,10 +199,7 @@ export async function calculateTermResults(
                   },
                 },
               },
-              orderBy: [
-                { subjectId: "asc" },
-                { sortOrder: "asc" },
-              ],
+              orderBy: [{ subjectId: "asc" }, { sortOrder: "asc" }],
             }),
           ])
 
@@ -228,20 +216,13 @@ export async function calculateTermResults(
           ])
         )
 
-        const allComponentsBySubject = new Map<
-          number,
-          typeof allComponents
-        >()
+        const allComponentsBySubject = new Map<number, typeof allComponents>()
 
         for (const component of allComponents) {
-          const current =
-            allComponentsBySubject.get(component.subjectId) ?? []
+          const current = allComponentsBySubject.get(component.subjectId) ?? []
 
           current.push(component)
-          allComponentsBySubject.set(
-            component.subjectId,
-            current
-          )
+          allComponentsBySubject.set(component.subjectId, current)
         }
 
         const requiredBaseComponents = [
@@ -273,10 +254,7 @@ export async function calculateTermResults(
 
         type Component = (typeof allComponents)[number]
 
-        const componentsBySubject = new Map<
-          number,
-          Component[]
-        >()
+        const componentsBySubject = new Map<number, Component[]>()
 
         const objectiveModeBySubject = new Map<
           number,
@@ -284,16 +262,13 @@ export async function calculateTermResults(
         >()
 
         for (const subjectId of subjectIds) {
-          const subjectComponents =
-            allComponentsBySubject.get(subjectId) ?? []
+          const subjectComponents = allComponentsBySubject.get(subjectId) ?? []
 
           const subjectName =
-            classSubjects.find(
-              (item) => item.subjectId === subjectId
-            )?.subject.name ?? `Subject ${subjectId}`
+            classSubjects.find((item) => item.subjectId === subjectId)?.subject
+              .name ?? `Subject ${subjectId}`
 
-          const configuration =
-            configurationBySubject.get(subjectId)
+          const configuration = configurationBySubject.get(subjectId)
 
           if (!configuration) {
             throw new Error(
@@ -310,27 +285,53 @@ export async function calculateTermResults(
             mode !== "CUSTOM"
           ) {
             throw new Error(
-              `${subjectName}: the Objective mode "${mode}" is not supported by Results Compilation V1. Use CBT, MANUAL or NONE.`
+              `${subjectName}: unsupported Objective mode "${mode}".`
             )
           }
 
-          const hasTheory = configuration.hasTheory;
-          const usesCbtObjective = configuration.usesCbtObjective;
+          const usesCbtObjective = configuration.usesCbtObjective
 
-          objectiveModeBySubject.set(subjectId, mode);
+          if (mode === "CBT" && !usesCbtObjective) {
+            throw new Error(
+              `${subjectName}: CBT mode is selected, but CBT Objective is not enabled in the configuration.`
+            )
+          }
+
+          if ((mode === "MANUAL" || mode === "NONE") && usesCbtObjective) {
+            throw new Error(
+              `${subjectName}: ${mode} mode cannot use CBT Objective scores. Correct the assessment configuration first.`
+            )
+          }
+
+          objectiveModeBySubject.set(subjectId, mode)
 
           const activeComponents = subjectComponents.filter(
             (component) => component.isActive
-          );
+          )
+
+          const invalidInactiveComponent = subjectComponents.find(
+            (component) =>
+              !component.isActive &&
+              (Number(component.maxScore) !== 0 ||
+                Number(component.weightPercentage) !== 0)
+          )
+
+          if (invalidInactiveComponent) {
+            throw new Error(
+              `${subjectName}: inactive component "${invalidInactiveComponent.name}" must have 0 marks and 0% weight.`
+            )
+          }
 
           if (mode === "CUSTOM") {
             if (activeComponents.length === 0) {
-              throw new Error(`${subjectName}: custom assessment has no active components.`);
+              throw new Error(
+                `${subjectName}: custom assessment has no active components.`
+              )
             }
 
             for (const component of activeComponents) {
-              const maximum = Number(component.maxScore);
-              const weight = Number(component.weightPercentage);
+              const maximum = Number(component.maxScore)
+              const weight = Number(component.weightPercentage)
 
               if (
                 !Number.isFinite(maximum) ||
@@ -341,39 +342,38 @@ export async function calculateTermResults(
               ) {
                 throw new Error(
                   `${subjectName}: active component "${component.name}" must have a positive maximum score and a weight between 0 and 100%.`
-                );
+                )
               }
             }
 
             const customWeight = activeComponents.reduce(
-              (total, component) =>
-                total + Number(component.weightPercentage),
+              (total, component) => total + Number(component.weightPercentage),
               0
-            );
+            )
 
             if (Math.abs(customWeight - 100) > 0.01) {
               throw new Error(
                 `${subjectName}: custom active component weights total ${round2(customWeight)}%, not 100%.`
-              );
+              )
             }
 
             if (usesCbtObjective) {
               const objectiveComponents = activeComponents.filter(
                 (component) => component.templateComponent?.code === "Obj"
-              );
+              )
 
               if (objectiveComponents.length !== 1) {
                 throw new Error(
                   `${subjectName}: CBT Objective is enabled for this custom assessment, but exactly one active Objective component is required.`
-                );
+                )
               }
 
-              const objectiveExams = objectiveComponents[0].exams;
+              const objectiveExams = objectiveComponents[0].exams
 
               if (objectiveExams.length === 0) {
                 throw new Error(
                   `${subjectName}: CBT Objective mode requires at least one CBT examination linked to the Objective component.`
-                );
+                )
               }
 
               for (const exam of objectiveExams) {
@@ -383,13 +383,13 @@ export async function calculateTermResults(
                 ) {
                   throw new Error(
                     `CBT examination "${exam.title}" does not belong to the configured class and subject.`
-                  );
+                  )
                 }
 
                 if (exam.status !== "CLOSED") {
                   throw new Error(
                     `CBT examination "${exam.title}" must be closed before term results can be calculated.`
-                  );
+                  )
                 }
 
                 if (
@@ -400,135 +400,111 @@ export async function calculateTermResults(
                 ) {
                   throw new Error(
                     `CBT examination "${exam.title}" contains non-objective or missing questions.`
-                  );
+                  )
                 }
 
-                const examMaximum = Number(exam.totalMarks);
+                const examMaximum = Number(exam.totalMarks)
 
                 if (!Number.isFinite(examMaximum) || examMaximum <= 0) {
                   throw new Error(
                     `CBT examination "${exam.title}" has an invalid mark allocation.`
-                  );
+                  )
                 }
               }
             }
           } else {
-            if (mode === "NONE" && !hasTheory) {
-              throw new Error(
-                `${subjectName}: NONE Objective mode requires Theory. Without Objective or Theory, the assessment would total only 40 marks.`
-              );
-            }
-
             const objectiveComponents = subjectComponents.filter(
               (component) => component.templateComponent?.code === "Obj"
-            );
+            )
 
             if (objectiveComponents.length !== 1) {
               throw new Error(
                 `${subjectName}: expected exactly one Objective component record, but found ${objectiveComponents.length}.`
-              );
+              )
             }
 
-            const objectiveComponent = objectiveComponents[0];
+            const objectiveComponent = objectiveComponents[0]
 
             const theoryComponents = subjectComponents.filter(
               (component) => component.templateComponent?.code === "Theory"
-            );
+            )
 
             if (theoryComponents.length !== 1) {
               throw new Error(
                 `${subjectName}: expected exactly one Theory component record, but found ${theoryComponents.length}.`
-              );
+              )
             }
 
-            const theoryComponent = theoryComponents[0];
+            const theoryComponent = theoryComponents[0]
 
-            const expectedObjectiveMarks =
-              mode === "NONE" ? 0 : hasTheory ? 20 : 60;
+            const objectiveEnabled = mode !== "NONE"
+            const expectedObjectiveMarks = objectiveEnabled ? 20 : 0
+            const expectedTheoryMarks = objectiveEnabled ? 40 : 60
 
-            const expectedTheoryMarks =
-              !hasTheory ? 0 : mode === "NONE" ? 60 : 40;
-
-            if (mode === "NONE") {
-              if (
-                objectiveComponent.isActive ||
-                Number(objectiveComponent.maxScore) !== 0 ||
-                Number(objectiveComponent.weightPercentage) !== 0
-              ) {
-                throw new Error(
-                  `${subjectName}: in NONE mode, Objective must be inactive with 0 marks and 0% weight.`
-                );
-              }
-            } else if (
-              !objectiveComponent.isActive ||
+            if (
+              objectiveComponent.isActive !== objectiveEnabled ||
               Number(objectiveComponent.maxScore) !== expectedObjectiveMarks ||
-              Number(objectiveComponent.weightPercentage) !== expectedObjectiveMarks
+              Number(objectiveComponent.weightPercentage) !==
+                expectedObjectiveMarks
             ) {
               throw new Error(
-                `${subjectName}: Objective must be active with ${expectedObjectiveMarks} marks and ${expectedObjectiveMarks}% weight for ${mode} mode with ${hasTheory ? "Theory" : "no Theory"}.`
-              );
+                mode === "NONE"
+                  ? `${subjectName}: in NONE mode, Objective must be inactive with 0 marks and 0% weight.`
+                  : `${subjectName}: Objective must be active with 20 marks and 20% weight for ${mode} mode.`
+              )
             }
 
-            if (hasTheory) {
-              if (
-                !theoryComponent.isActive ||
-                Number(theoryComponent.maxScore) !== expectedTheoryMarks ||
-                Number(theoryComponent.weightPercentage) !== expectedTheoryMarks
-              ) {
-                throw new Error(
-                  `${subjectName}: Theory must be active with ${expectedTheoryMarks} marks and ${expectedTheoryMarks}% weight.`
-                );
-              }
-            } else if (
-              theoryComponent.isActive ||
-              Number(theoryComponent.maxScore) !== 0 ||
-              Number(theoryComponent.weightPercentage) !== 0
+            if (
+              !theoryComponent.isActive ||
+              Number(theoryComponent.maxScore) !== expectedTheoryMarks ||
+              Number(theoryComponent.weightPercentage) !== expectedTheoryMarks
             ) {
               throw new Error(
-                `${subjectName}: when Theory is not applicable, its component must be inactive with 0 marks and 0% weight.`
-              );
+                `${subjectName}: Theory must always be active with ${expectedTheoryMarks} marks and ${expectedTheoryMarks}% weight for ${mode} mode.`
+              )
             }
 
             const expectedComponents = [
               ...requiredBaseComponents,
-              ...(mode === "NONE"
-                ? []
-                : [{
-                    code: "Obj",
-                    name: "Objective",
-                    maxScore: expectedObjectiveMarks,
-                    weight: expectedObjectiveMarks,
-                  }]),
-              ...(hasTheory
-                ? [{
-                    code: "Theory",
-                    name: "Theory",
-                    maxScore: expectedTheoryMarks,
-                    weight: expectedTheoryMarks,
-                  }]
+              ...(objectiveEnabled
+                ? [
+                    {
+                      code: "Obj",
+                      name: "Objective",
+                      maxScore: 20,
+                      weight: 20,
+                    },
+                  ]
                 : []),
-            ];
+              {
+                code: "Theory",
+                name: "Theory",
+                maxScore: expectedTheoryMarks,
+                weight: expectedTheoryMarks,
+              },
+            ]
 
             if (activeComponents.length !== expectedComponents.length) {
               throw new Error(
-                `${subjectName}: expected ${expectedComponents.length} active assessment components for ${mode} mode with ${hasTheory ? "Theory" : "no Theory"}, but found ${activeComponents.length}.`
-              );
+                `${subjectName}: expected ${expectedComponents.length} active assessment components for ${mode} mode, but found ${activeComponents.length}.`
+              )
             }
 
             for (const expected of expectedComponents) {
               const matches = activeComponents.filter(
-                (component) => component.templateComponent?.code === expected.code
-              );
+                (component) =>
+                  component.templateComponent?.code === expected.code
+              )
 
               if (matches.length !== 1) {
                 throw new Error(
                   `${subjectName}: expected exactly one active "${expected.name}" component, but found ${matches.length}.`
-                );
+                )
               }
 
-              const component = matches[0];
-              const maximum = Number(component.maxScore);
-              const weight = Number(component.weightPercentage);
+              const component = matches[0]
+              const maximum = Number(component.maxScore)
+              const weight = Number(component.weightPercentage)
 
               if (
                 !Number.isFinite(maximum) ||
@@ -538,46 +514,47 @@ export async function calculateTermResults(
               ) {
                 throw new Error(
                   `${subjectName}: "${expected.name}" must have a maximum score of ${expected.maxScore} and a weight of ${expected.weight}%.`
-                );
+                )
               }
             }
 
             const expectedCodes = new Set(
               expectedComponents.map((item) => item.code)
-            );
+            )
 
             const unexpected = activeComponents.find(
               (component) =>
                 !component.templateComponent?.code ||
                 !expectedCodes.has(component.templateComponent.code)
-            );
+            )
 
             if (unexpected) {
               throw new Error(
                 `${subjectName}: unexpected active assessment component "${unexpected.name}" was found.`
-              );
+              )
             }
 
             const totalWeight = round2(
               activeComponents.reduce(
-                (total, component) => total + Number(component.weightPercentage),
+                (total, component) =>
+                  total + Number(component.weightPercentage),
                 0
               )
-            );
+            )
 
             if (totalWeight !== 100) {
               throw new Error(
                 `${subjectName}: active component weights total ${totalWeight}%, not 100%.`
-              );
+              )
             }
 
             if (mode === "CBT") {
-              const objectiveExams = objectiveComponent.exams;
+              const objectiveExams = objectiveComponent.exams
 
               if (objectiveExams.length === 0) {
                 throw new Error(
                   `${subjectName}: CBT Objective mode requires at least one CBT examination linked to the Objective component.`
-                );
+                )
               }
 
               for (const exam of objectiveExams) {
@@ -587,13 +564,13 @@ export async function calculateTermResults(
                 ) {
                   throw new Error(
                     `CBT examination "${exam.title}" does not belong to the configured class and subject.`
-                  );
+                  )
                 }
 
                 if (exam.status !== "CLOSED") {
                   throw new Error(
                     `CBT examination "${exam.title}" must be closed before term results can be calculated.`
-                  );
+                  )
                 }
 
                 if (
@@ -604,87 +581,80 @@ export async function calculateTermResults(
                 ) {
                   throw new Error(
                     `CBT examination "${exam.title}" contains non-objective or missing questions.`
-                  );
+                  )
                 }
 
-                const examMaximum = Number(exam.totalMarks);
+                const examMaximum = Number(exam.totalMarks)
 
                 if (!Number.isFinite(examMaximum) || examMaximum <= 0) {
                   throw new Error(
                     `CBT examination "${exam.title}" has an invalid mark allocation.`
-                  );
+                  )
                 }
               }
             }
           }
 
-          componentsBySubject.set(
-            subjectId,
-            activeComponents
-          )
+          componentsBySubject.set(subjectId, activeComponents)
         }
 
         const activeComponentIds = Array.from(
           componentsBySubject.values()
-        ).flatMap((items) =>
-          items.map((component) => component.id)
-        )
+        ).flatMap((items) => items.map((component) => component.id))
 
         const componentById = new Map(
-          allComponents.map((component) => [
-            component.id,
-            component,
-          ])
+          allComponents.map((component) => [component.id, component])
         )
 
-        const learnerScores =
-          await tx.learnerAssessmentScore.findMany({
-            where: {
-              schoolId,
-              classId: input.classId,
-              sessionId: input.sessionId,
-              termId: input.termId,
-              subjectId: { in: subjectIds },
-              studentId: {
-                in: students.map((student) => student.id),
-              },
-              assessmentComponentId: {
-                in: activeComponentIds,
-              },
+        // Retrieve scores linked to the current learners and active
+        // components. Validate their complete scope below instead of
+        // filtering potentially inconsistent records out of the query.
+        const learnerScores = await tx.learnerAssessmentScore.findMany({
+          where: {
+            studentId: { in: studentIds },
+            assessmentComponentId: {
+              in: activeComponentIds,
             },
-            select: {
-              studentId: true,
-              subjectId: true,
-              assessmentComponentId: true,
-              score: true,
-            },
-          })
+          },
+          select: {
+            schoolId: true,
+            studentId: true,
+            classId: true,
+            subjectId: true,
+            sessionId: true,
+            termId: true,
+            assessmentComponentId: true,
+            score: true,
+          },
+        })
 
-        const scoreByStudentAndComponent = new Map<
-          string,
-          number
-        >()
+        const scoreByStudentAndComponent = new Map<string, number>()
+        const validStudentIds = new Set(studentIds)
 
         for (const score of learnerScores) {
-          const component = componentById.get(
-            score.assessmentComponentId
-          )
+          const component = componentById.get(score.assessmentComponentId)
 
           if (
             !component ||
+            !validStudentIds.has(score.studentId) ||
+            score.schoolId !== schoolId ||
+            score.classId !== input.classId ||
+            score.subjectId !== component.subjectId ||
+            score.sessionId !== input.sessionId ||
+            score.termId !== input.termId ||
             component.subjectId !== score.subjectId ||
             component.classId !== input.classId ||
             component.sessionId !== input.sessionId ||
             component.termId !== input.termId ||
-            component.schoolId !== schoolId
+            component.schoolId !== schoolId ||
+            !component.isActive
           ) {
             throw new Error(
-              "A learner assessment score is linked to an inconsistent class, subject, session or term. Resolve the affected score records before calculating results."
+              "A learner assessment score is linked to an inconsistent learner, component, school, class, subject, session or term. Resolve the affected score records before calculating results."
             )
           }
 
-          const key =
-            `${score.studentId}:${score.assessmentComponentId}`
+          const key = `${score.studentId}:${score.assessmentComponentId}`
 
           if (scoreByStudentAndComponent.has(key)) {
             throw new Error(
@@ -692,10 +662,7 @@ export async function calculateTermResults(
             )
           }
 
-          scoreByStudentAndComponent.set(
-            key,
-            Number(score.score)
-          )
+          scoreByStudentAndComponent.set(key, Number(score.score))
         }
 
         const getGrade = (percentage: number) => {
@@ -715,51 +682,57 @@ export async function calculateTermResults(
           return matching[0]
         }
 
-        // Validate every learner's required scores before result calculation.
-        // This gives administrators one completion report instead of stopping
-        // at the first missing component. No result records are written here.
         const selectedCbtObjectiveByStudentComponent = new Map<
           string,
-          { examTitle: string; examMaximum: number; examScore: number }
+          {
+            examTitle: string
+            examMaximum: number
+            examScore: number
+          }
         >()
+
         const scoreCompletionIssues: string[] = []
 
         for (const subjectId of subjectIds) {
-          const subjectComponents =
-            componentsBySubject.get(subjectId) ?? []
+          const subjectComponents = componentsBySubject.get(subjectId) ?? []
 
           const subjectName =
-            classSubjects.find(
-              (item) => item.subjectId === subjectId
-            )?.subject.name ?? `Subject ${subjectId}`
+            classSubjects.find((item) => item.subjectId === subjectId)?.subject
+              .name ?? `Subject ${subjectId}`
 
           const mode = objectiveModeBySubject.get(subjectId)!
+
           const usesCbtObjective =
             configurationBySubject.get(subjectId)?.usesCbtObjective ?? false
 
           for (const student of students) {
-            const learnerName =
-              `${student.firstName} ${student.lastName}`
+            const learnerName = `${student.firstName} ${student.lastName}`
 
             for (const component of subjectComponents) {
               const code = component.templateComponent?.code
+
               const isCbtObjective =
                 code === "Obj" &&
-                (mode === "CBT" ||
-                  (mode === "CUSTOM" && usesCbtObjective))
+                (mode === "CBT" || (mode === "CUSTOM" && usesCbtObjective))
 
               if (isCbtObjective) {
-                const candidates = component.exams.flatMap((exam) =>
-                  exam.attempts
-                    .filter(
-                      (item) =>
-                        item.studentId === student.id &&
-                        item.submittedAt !== null &&
-                        (item.status === "SUBMITTED" || item.status === "GRADED") &&
-                        item.result !== null
-                    )
-                    .map((attempt) => ({ exam, attempt }))
-                )
+                // Use the latest valid submitted CBT result.
+                // A saved manual fallback is used only when no valid
+                // submitted CBT result exists for this learner.
+                const candidates = component.exams
+                  .filter((exam) => exam.replacedByExamId === null)
+                  .flatMap((exam) =>
+                    exam.attempts
+                      .filter(
+                        (attempt) =>
+                          attempt.studentId === student.id &&
+                          attempt.submittedAt !== null &&
+                          (attempt.status === "SUBMITTED" ||
+                            attempt.status === "GRADED") &&
+                          attempt.result !== null
+                      )
+                      .map((attempt) => ({ exam, attempt }))
+                  )
 
                 const selected = candidates.sort((a, b) => {
                   const submittedDifference =
@@ -774,15 +747,32 @@ export async function calculateTermResults(
                 })[0]
 
                 if (!selected) {
-                  scoreCompletionIssues.push(
-                    learnerName + " — " + subjectName +
-                    " — CBT Objective: no valid submitted result exists across the linked examinations."
+                  const fallbackScore = scoreByStudentAndComponent.get(
+                    `${student.id}:${component.id}`
                   )
+
+                  const maximum = Number(component.maxScore)
+
+                  if (fallbackScore === undefined) {
+                    scoreCompletionIssues.push(
+                      `${learnerName} — ${subjectName} — Objective: no submitted CBT result or saved manual fallback score.`
+                    )
+                  } else if (
+                    !Number.isFinite(fallbackScore) ||
+                    fallbackScore < 0 ||
+                    fallbackScore > maximum
+                  ) {
+                    scoreCompletionIssues.push(
+                      `${learnerName} — ${subjectName} — Objective: invalid manual fallback score ${fallbackScore} (allowed 0 to ${maximum}).`
+                    )
+                  }
+
                   continue
                 }
 
                 const examScore = Number(selected.attempt.result!.score)
                 const examMaximum = Number(selected.exam.totalMarks)
+
                 if (
                   !Number.isFinite(examScore) ||
                   !Number.isFinite(examMaximum) ||
@@ -791,13 +781,11 @@ export async function calculateTermResults(
                   examScore > examMaximum
                 ) {
                   scoreCompletionIssues.push(
-                    learnerName + " — " + subjectName +
-                    ' — CBT Objective: invalid score for "' + selected.exam.title +
-                    '" (expected 0 to ' + examMaximum + ")."
+                    `${learnerName} — ${subjectName} — CBT Objective: invalid score for "${selected.exam.title}" (expected 0 to ${examMaximum}).`
                   )
                 } else {
                   selectedCbtObjectiveByStudentComponent.set(
-                    student.id + ":" + component.id,
+                    `${student.id}:${component.id}`,
                     {
                       examTitle: selected.exam.title,
                       examMaximum,
@@ -812,6 +800,7 @@ export async function calculateTermResults(
               const savedScore = scoreByStudentAndComponent.get(
                 `${student.id}:${component.id}`
               )
+
               const maximum = Number(component.maxScore)
 
               if (savedScore === undefined) {
@@ -838,20 +827,20 @@ export async function calculateTermResults(
 
           throw new Error(
             `Results were not calculated. ${scoreCompletionIssues.length} required score issue(s) need attention:\n\n` +
-            displayedIssues.map((issue, index) => `${index + 1}. ${issue}`).join("\n") +
-            (remainingCount > 0
-              ? `\n\n…and ${remainingCount} more issue(s).`
-              : "") +
-            "\n\nComplete the listed scores in Learner Score Entry, then calculate again."
+              displayedIssues
+                .map((issue, index) => `${index + 1}. ${issue}`)
+                .join("\n") +
+              (remainingCount > 0
+                ? `\n\n…and ${remainingCount} more issue(s).`
+                : "") +
+              "\n\nComplete the listed scores in Learner Score Entry, then calculate again."
           )
         }
 
         const existingResults = await tx.termResult.findMany({
           where: {
             schoolId,
-            studentId: {
-              in: students.map((student) => student.id),
-            },
+            studentId: { in: studentIds },
             sessionId: input.sessionId,
             termId: input.termId,
           },
@@ -910,11 +899,9 @@ export async function calculateTermResults(
         >()
 
         for (const subjectId of subjectIds) {
-          const subjectComponents =
-            componentsBySubject.get(subjectId)!
+          const subjectComponents = componentsBySubject.get(subjectId)!
 
-          const subjectName =
-            subjectComponents[0].subject.name
+          const subjectName = subjectComponents[0].subject.name
 
           const mode = objectiveModeBySubject.get(subjectId)!
 
@@ -952,46 +939,52 @@ export async function calculateTermResults(
             }[] = []
 
             for (const component of subjectComponents) {
-              const code =
-                component.templateComponent?.code
-
+              const code = component.templateComponent?.code
               const maxScore = Number(component.maxScore)
-              const weightPercentage = Number(
-                component.weightPercentage
-              )
+              const weightPercentage = Number(component.weightPercentage)
 
               let earnedMarks = 0
 
-              // CBT Objective scores come only from submitted CBT results.
-              // Use the latest valid submitted result across linked replacement
-              // exams, then normalize it to the configured Objective maximum.
-              if (code === "Obj" && (mode === "CBT" || (mode === "CUSTOM" && configurationBySubject.get(subjectId)?.usesCbtObjective))) {
+              const isCbtObjective =
+                code === "Obj" &&
+                (mode === "CBT" ||
+                  (mode === "CUSTOM" &&
+                    configurationBySubject.get(subjectId)?.usesCbtObjective))
+
+              if (isCbtObjective) {
                 const selectedCbtResult =
                   selectedCbtObjectiveByStudentComponent.get(
-                    student.id + ":" + component.id
+                    `${student.id}:${component.id}`
                   )
 
-                if (!selectedCbtResult) {
-                  throw new Error(
-                    student.firstName + " " + student.lastName +
-                    " has no valid submitted CBT Objective result for " +
-                    subjectName + "."
+                if (selectedCbtResult) {
+                  earnedMarks = round2(
+                    (selectedCbtResult.examScore /
+                      selectedCbtResult.examMaximum) *
+                      maxScore
                   )
+                } else {
+                  const savedScore = scoreByStudentAndComponent.get(
+                    `${student.id}:${component.id}`
+                  )
+
+                  if (
+                    savedScore === undefined ||
+                    !Number.isFinite(savedScore) ||
+                    savedScore < 0 ||
+                    savedScore > maxScore
+                  ) {
+                    throw new Error(
+                      `${student.firstName} ${student.lastName} is missing a valid Objective CBT result or manual fallback score for ${subjectName}.`
+                    )
+                  }
+
+                  earnedMarks = savedScore
                 }
-
-                earnedMarks = round2(
-                  (selectedCbtResult.examScore /
-                    selectedCbtResult.examMaximum) *
-                    maxScore
-                )
               } else {
-                // MANUAL Objective, Theory and the four fixed components
-                // use the new LearnerAssessmentScore workflow.
-                const key =
+                const savedScore = scoreByStudentAndComponent.get(
                   `${student.id}:${component.id}`
-
-                const savedScore =
-                  scoreByStudentAndComponent.get(key)
+                )
 
                 if (savedScore === undefined) {
                   throw new Error(
@@ -1013,13 +1006,13 @@ export async function calculateTermResults(
               }
 
               const allocatedMarks = maxScore
-              const normalizedScore = round2(earnedMarks)
 
-              // Keep full precision while summing component contributions.
-              // Round only the displayed/stored component value and final subject
-              // percentage, avoiding cumulative rounding drift across custom components.
+              // Store normalizedScore as a percentage of the component maximum.
+              const normalizedScore = round2((earnedMarks / maxScore) * 100)
+
               const weightedContribution =
                 (earnedMarks / maxScore) * weightPercentage
+
               const weightedScore = round2(weightedContribution)
 
               subjectPercentage += weightedContribution
@@ -1054,17 +1047,13 @@ export async function calculateTermResults(
           })
         }
 
-        const subjectPositions = new Map<
-          number,
-          Map<number, number>
-        >()
+        const subjectPositions = new Map<number, Map<number, number>>()
 
         for (const [subjectId, data] of subjectData) {
           const sorted = students
             .map((student) => ({
               id: student.id,
-              score:
-                data.studentScores.get(student.id)!.percentage,
+              score: data.studentScores.get(student.id)!.percentage,
             }))
             .sort((a, b) => b.score - a.score)
 
@@ -1091,43 +1080,31 @@ export async function calculateTermResults(
 
         for (const [subjectId, data] of subjectData) {
           const scores = students.map(
-            (student) =>
-              data.studentScores.get(student.id)!.percentage
+            (student) => data.studentScores.get(student.id)!.percentage
           )
 
           subjectStatistics.set(subjectId, {
             highest: Math.max(...scores),
             lowest: Math.min(...scores),
             average: round2(
-              scores.reduce(
-                (total, score) => total + score,
-                0
-              ) / scores.length
+              scores.reduce((total, score) => total + score, 0) / scores.length
             ),
           })
         }
 
         const overallScores = students.map((student) => {
-          const percentages = Array.from(
-            subjectData.values()
-          ).map(
-            (subject) =>
-              subject.studentScores.get(student.id)!.percentage
+          const percentages = Array.from(subjectData.values()).map(
+            (subject) => subject.studentScores.get(student.id)!.percentage
           )
 
           const totalScore = round2(
-            percentages.reduce(
-              (total, score) => total + score,
-              0
-            )
+            percentages.reduce((total, score) => total + score, 0)
           )
 
           const totalPossible = percentages.length * 100
 
           const averagePercentage = round2(
-            totalPossible > 0
-              ? (totalScore / totalPossible) * 100
-              : 0
+            totalPossible > 0 ? (totalScore / totalPossible) * 100 : 0
           )
 
           return {
@@ -1145,104 +1122,224 @@ export async function calculateTermResults(
           }))
           .sort((a, b) => b.score - a.score)
 
-        for (const overall of overallScores) {
-          const termResult = await tx.termResult.upsert({
-            where: {
-              studentId_sessionId_termId: {
-                studentId: overall.studentId,
-                sessionId: input.sessionId,
-                termId: input.termId,
-              },
-            },
-            create: {
-              schoolId,
-              studentId: overall.studentId,
-              classId: input.classId,
-              sessionId: input.sessionId,
-              termId: input.termId,
-              totalScore: overall.totalScore,
-              totalPossible: overall.totalPossible,
-              averagePercentage: overall.averagePercentage,
-              position: getCompetitionPosition(
-                sortedOverall,
-                overall.studentId
-              ),
-              classPopulation: students.length,
-              status: "DRAFT",
-              calculatedAt: new Date(),
-            },
-            update: {
-              totalScore: overall.totalScore,
-              totalPossible: overall.totalPossible,
-              averagePercentage: overall.averagePercentage,
-              position: getCompetitionPosition(
-                sortedOverall,
-                overall.studentId
-              ),
-              classPopulation: students.length,
-              calculatedAt: new Date(),
-            },
-          })
+        // ---------------------------------------------------------
+        // OPTIMIZED RESULT WRITES
+        // ---------------------------------------------------------
 
-          await tx.termSubjectResult.deleteMany({
-            where: { termResultId: termResult.id },
+        const calculatedAt = new Date()
+
+        const existingResultByStudentId = new Map(
+          existingResults.map((result) => [result.studentId, result])
+        )
+
+        const positionByStudentId = new Map(
+          overallScores.map((overall) => [
+            overall.studentId,
+            getCompetitionPosition(sortedOverall, overall.studentId),
+          ])
+        )
+
+        // Update existing draft term results.
+        for (const overall of overallScores) {
+          const existing = existingResultByStudentId.get(overall.studentId)
+
+          if (!existing) continue
+
+          await tx.termResult.update({
+            where: { id: existing.id },
+            data: {
+              totalScore: overall.totalScore,
+              totalPossible: overall.totalPossible,
+              averagePercentage: overall.averagePercentage,
+              position: positionByStudentId.get(overall.studentId)!,
+              classPopulation: students.length,
+              calculatedAt,
+            },
           })
+        }
+
+        // Create missing term results in one operation.
+        const missingTermResults = overallScores
+          .filter(
+            (overall) => !existingResultByStudentId.has(overall.studentId)
+          )
+          .map((overall) => ({
+            schoolId,
+            studentId: overall.studentId,
+            classId: input.classId,
+            sessionId: input.sessionId,
+            termId: input.termId,
+            totalScore: overall.totalScore,
+            totalPossible: overall.totalPossible,
+            averagePercentage: overall.averagePercentage,
+            position: positionByStudentId.get(overall.studentId)!,
+            classPopulation: students.length,
+            status: "DRAFT" as const,
+            calculatedAt,
+          }))
+
+        const createdTermResults =
+          missingTermResults.length > 0
+            ? await tx.termResult.createManyAndReturn({
+                data: missingTermResults,
+                select: {
+                  id: true,
+                  studentId: true,
+                },
+              })
+            : []
+
+        // Map every learner to the correct term result ID.
+        const termResultIdByStudentId = new Map<number, number>()
+
+        for (const result of existingResults) {
+          termResultIdByStudentId.set(result.studentId, result.id)
+        }
+
+        for (const result of createdTermResults) {
+          termResultIdByStudentId.set(result.studentId, result.id)
+        }
+
+        const termResultIds = overallScores.map((overall) => {
+          const id = termResultIdByStudentId.get(overall.studentId)
+
+          if (!id) {
+            throw new Error(
+              `Could not resolve the term result for student ${overall.studentId}.`
+            )
+          }
+
+          return id
+        })
+
+        // Delete previous subject results for all affected learners
+        // in one operation. Component results cascade with deletion.
+        if (termResultIds.length > 0) {
+          await tx.termSubjectResult.deleteMany({
+            where: {
+              termResultId: { in: termResultIds },
+            },
+          })
+        }
+
+        type ComponentSnapshot = {
+          assessmentComponentId: number
+          componentName: string
+          maxScore: number
+          weightPercentage: number
+          earnedMarks: number
+          allocatedMarks: number
+          normalizedScore: number
+          weightedScore: number
+        }
+
+        // Prepare all subject results.
+        const subjectResultRows: {
+          termResultId: number
+          subjectId: number
+          totalScore: number
+          percentage: number
+          grade: string
+          remark: string
+          highestScore: number
+          lowestScore: number
+          classAverage: number
+          position: number | null
+        }[] = []
+
+        const componentsBySubjectResultKey = new Map<
+          string,
+          ComponentSnapshot[]
+        >()
+
+        for (const overall of overallScores) {
+          const termResultId = termResultIdByStudentId.get(overall.studentId)!
 
           for (const [subjectId, data] of subjectData) {
-            const studentSubject =
-              data.studentScores.get(overall.studentId)!
+            const studentSubject = data.studentScores.get(overall.studentId)!
 
-            const statistics =
-              subjectStatistics.get(subjectId)!
+            const statistics = subjectStatistics.get(subjectId)!
 
-            await tx.termSubjectResult.create({
-              data: {
-                termResultId: termResult.id,
-                subjectId,
-                totalScore: studentSubject.percentage,
-                percentage: studentSubject.percentage,
-                grade: studentSubject.grade,
-                remark: studentSubject.remark,
-                highestScore: statistics.highest,
-                lowestScore: statistics.lowest,
-                classAverage: statistics.average,
-                position:
-                  subjectPositions.get(subjectId)?.get(
-                    overall.studentId
-                  ) ?? null,
-                componentResults: {
-                  create: studentSubject.components.map(
-                    (component) => ({
-                      assessmentComponentId:
-                        component.assessmentComponentId,
-                      componentName: component.componentName,
-                      maxScore: component.maxScore,
-                      weightPercentage:
-                        component.weightPercentage,
-                      earnedMarks: component.earnedMarks,
-                      allocatedMarks: component.allocatedMarks,
-                      normalizedScore:
-                        component.normalizedScore,
-                      weightedScore: component.weightedScore,
-                    })
-                  ),
-                },
-              },
+            const key = `${termResultId}:${subjectId}`
+
+            subjectResultRows.push({
+              termResultId,
+              subjectId,
+              totalScore: studentSubject.percentage,
+              percentage: studentSubject.percentage,
+              grade: studentSubject.grade,
+              remark: studentSubject.remark,
+              highestScore: statistics.highest,
+              lowestScore: statistics.lowest,
+              classAverage: statistics.average,
+              position:
+                subjectPositions.get(subjectId)?.get(overall.studentId) ?? null,
             })
+
+            componentsBySubjectResultKey.set(key, studentSubject.components)
           }
         }
+
+        // Insert all subject results and retrieve their generated IDs.
+        const createdSubjectResults =
+          subjectResultRows.length > 0
+            ? await tx.termSubjectResult.createManyAndReturn({
+                data: subjectResultRows,
+                select: {
+                  id: true,
+                  termResultId: true,
+                  subjectId: true,
+                },
+              })
+            : []
+
+        // Prepare component rows using the returned subject result IDs.
+        const componentResultRows = createdSubjectResults.flatMap(
+          (subjectResult) => {
+            const key = `${subjectResult.termResultId}:${subjectResult.subjectId}`
+
+            const components = componentsBySubjectResultKey.get(key)
+
+            if (!components) {
+              throw new Error(
+                `Could not resolve component results for subject ${subjectResult.subjectId}.`
+              )
+            }
+
+            return components.map((component) => ({
+              termSubjectResultId: subjectResult.id,
+              assessmentComponentId: component.assessmentComponentId,
+              componentName: component.componentName,
+              maxScore: component.maxScore,
+              weightPercentage: component.weightPercentage,
+              earnedMarks: component.earnedMarks,
+              allocatedMarks: component.allocatedMarks,
+              normalizedScore: component.normalizedScore,
+              weightedScore: component.weightedScore,
+            }))
+          }
+        )
+
+        // Insert all component results in one operation.
+        if (componentResultRows.length > 0) {
+          await tx.termComponentResult.createMany({
+            data: componentResultRows,
+          })
+        }
+
+        // ---------------------------------------------------------
+        // AUDIT LOG
+        // ---------------------------------------------------------
 
         await tx.auditLog.create({
           data: {
             userId,
             schoolId,
-            actorName:
-              session.user.name ?? "School Administrator",
+            actorName: session.user.name ?? "School Administrator",
             actorRole: "SCHOOL_ADMIN",
             action: "CREATE",
             entity: "TERM_RESULT",
-            entityId:
-              `${input.classId}-${input.sessionId}-${input.termId}`,
+            entityId: `${input.classId}-${input.sessionId}-${input.termId}`,
             description:
               `Calculated draft term results for ${schoolClass.name}, ` +
               `${academicSession.name}, ${academicTerm.name}.`,
@@ -1266,7 +1363,7 @@ export async function calculateTermResults(
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
         maxWait: 15000,
-        timeout: 30000,
+        timeout: 120000,
       }
     )
 
@@ -1350,9 +1447,7 @@ export async function recalculateExistingGrades() {
     let unmatchedCount = 0
 
     for (const result of results) {
-      const percentage = Number(
-        Number(result.percentage).toFixed(2)
-      )
+      const percentage = Number(Number(result.percentage).toFixed(2))
 
       const matchingScales = gradingScales.filter((scale) => {
         const minimum = Number(scale.minPercentage)

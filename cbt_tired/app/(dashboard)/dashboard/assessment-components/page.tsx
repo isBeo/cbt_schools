@@ -1,4 +1,3 @@
-
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import AssessmentComponentForm from "./components/assessment_component_form"
@@ -108,9 +107,7 @@ export default async function AssessmentComponentsPage() {
     className: assignment.class.name,
     subjectName: assignment.subject.name,
     existingComponentCount:
-      componentCounts.get(
-        `${assignment.classId}:${assignment.subjectId}`
-      ) ?? 0,
+      componentCounts.get(`${assignment.classId}:${assignment.subjectId}`) ?? 0,
   }))
 
   const serialisedComponents = components.map((component) => ({
@@ -146,12 +143,12 @@ export default async function AssessmentComponentsPage() {
       <div>
         <h1 className="text-2xl font-bold">Assessment Setup</h1>
         <p className="text-sm text-muted-foreground">
-          Configure the school's standard assessment structure and
-          percentage weights for each class and subject.
+          Configure the school's standard assessment structure and percentage
+          weights for each class and subject.
         </p>
         <p className="mt-2 text-sm font-medium">
-          Current session: {currentSession?.name ?? "Not configured"} ·
-          Current term: {currentTerm?.name ?? "Not configured"}
+          Current session: {currentSession?.name ?? "Not configured"} · Current
+          term: {currentTerm?.name ?? "Not configured"}
         </p>
       </div>
 
@@ -162,8 +159,8 @@ export default async function AssessmentComponentsPage() {
       />
 
       <AssessmentStructureMigration
-        sessionName={validPeriod ? currentSession?.name ?? null : null}
-        termName={validPeriod ? currentTerm?.name ?? null : null}
+        sessionName={validPeriod ? (currentSession?.name ?? null) : null}
+        termName={validPeriod ? (currentTerm?.name ?? null) : null}
       />
 
       <AssessmentComponentForm
