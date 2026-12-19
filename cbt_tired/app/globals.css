@@ -199,609 +199,882 @@
 }
 
 /* =========================================================
-   LEARNER REPORT — TEMPORARY NAVY AND GOLD THEME
-   Future school-specific themes can override these variables.
+   STUDENT TERM REPORT — screen (mobile-first) + A4 portrait print
+   Colours are report tokens. A school can override --school-report-accent
+   (or any --tr-* token) on .tr-document without touching this file.
+   The paper is always light so printed output is never theme-dependent.
    ========================================================= */
 
-.report-document {
-  --report-primary: #17345f;
-  --report-primary-dark: #102744;
-  --report-accent: #bd974c;
-  --report-soft: #edf2f8;
-  --report-border: #d6dee9;
-  --report-text: #202b3a;
-
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  color: var(--report-text);
-}
-
-.report-paper {
-  width: 100%;
-  max-width: 1200px;
+.tr-page {
   margin-inline: auto;
-  padding: 30px;
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  box-shadow: 0 8px 28px rgb(15 23 42 / 7%);
+  max-width: 54rem;
+  padding: 0.25rem 0 2rem;
 }
 
-.report-header {
-  position: relative;
-  padding-bottom: 16px;
-  border-bottom: 3px solid var(--report-primary);
-}
-
-.report-header::after {
-  content: "";
-  display: block;
-  width: 90px;
-  height: 4px;
-  margin-top: 8px;
-  background: var(--report-accent);
-}
-
-.report-header-grid {
-  display: grid;
-  grid-template-columns: 90px minmax(0, 1fr) 90px;
-  align-items: center;
-  gap: 18px;
-}
-
-.report-logo {
+.tr-toolbar {
   display: flex;
-  justify-content: flex-start;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
 }
 
-.report-logo img,
-.report-logo-empty {
-  width: 76px;
-  height: 76px;
+.tr-toolbar h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
-.report-logo img {
+.tr-toolbar p {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.tr-alert {
+  margin-bottom: 0.75rem;
+  border: 1px solid #e7b84a;
+  border-radius: 0.5rem;
+  background: #fff7e0;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: #5c4300;
+}
+
+.tr-document {
+  --tr-accent: var(--school-report-accent, oklch(0.42 0.14 255));
+  --tr-accent-soft: color-mix(in oklch, var(--tr-accent) 8%, #fff);
+  --tr-accent-line: color-mix(in oklch, var(--tr-accent) 22%, #fff);
+  --tr-ink: #18202c;
+  --tr-muted: #596478;
+  --tr-line: #dde3ec;
+  --tr-row-alt: #f5f7fb;
+
+  /* Density hooks (overridden per data-density below). */
+  --tr-row-pad: 0.4rem;
+  --tr-font: 0.8125rem;
+
+  color: var(--tr-ink);
+  font-family: inherit;
+}
+
+.tr-paper {
+  background: #fff;
+  border: 1px solid var(--tr-line);
+  border-radius: 0.75rem;
+  padding: 0.875rem;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.06);
+}
+
+/* ---------- A. Header ---------- */
+
+.tr-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 2px solid var(--tr-accent);
+}
+
+.tr-logo {
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+}
+
+.tr-logo img {
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 
-.report-school-identity {
+.tr-logo-empty {
+  width: 100%;
+  height: 100%;
+  border: 1px dashed var(--tr-line);
+  border-radius: 0.5rem;
+}
+
+.tr-school {
+  min-width: 0;
+  flex: 1;
+}
+
+.tr-school h2 {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--tr-accent);
+  overflow-wrap: anywhere;
+}
+
+.tr-school p {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--tr-muted);
+}
+
+.tr-title {
+  margin-top: 0.625rem;
   text-align: center;
 }
 
-.report-school-identity h1 {
-  color: var(--report-primary);
-  font-size: 25px;
-  line-height: 1.2;
+.tr-title h1 {
+  font-size: 0.9375rem;
   font-weight: 800;
-  letter-spacing: 0.045em;
-  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--tr-ink);
 }
 
-.report-school-identity p {
-  margin-top: 3px;
-  font-size: 11px;
-  color: #536174;
+.tr-title p {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  color: var(--tr-muted);
 }
 
-.report-title {
-  display: inline-block;
-  margin-top: 12px;
-  padding: 6px 18px;
-  border-radius: 4px;
-  background: var(--report-primary);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-}
+/* ---------- B. Student information ---------- */
 
-.report-passport {
+.tr-student {
   display: flex;
-  justify-content: flex-end;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  border: 1px solid var(--tr-accent-line);
+  border-radius: 0.5rem;
+  background: var(--tr-accent-soft);
+  padding: 0.625rem 0.75rem;
 }
 
-.report-passport img,
-.report-passport-empty {
-  width: 76px;
-  height: 94px;
-  border: 1px solid var(--report-border);
-  border-radius: 4px;
+.tr-passport {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  height: 5rem;
+  overflow: hidden;
+  border: 1px dashed var(--tr-accent-line);
+  border-radius: 0.25rem;
+  background: #fff;
+  text-align: center;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--tr-muted);
+}
+
+.tr-passport img {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 
-.report-passport-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  color: #718096;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1.5;
-  border-style: dashed;
-}
-
-.report-learner-panel {
-  margin-top: 18px;
-  border: 1px solid var(--report-border);
-  border-radius: 7px;
-  overflow: hidden;
-}
-
-.report-panel-heading {
-  padding: 8px 12px;
-  background: var(--report-soft);
-  color: var(--report-primary);
-  border-bottom: 1px solid var(--report-border);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-}
-
-.report-information-grid {
+.tr-student-grid {
   display: grid;
+  flex: 1;
+  min-width: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 28px;
-  padding: 13px;
+  gap: 0.375rem 0.75rem;
+  margin: 0;
 }
 
-.report-information-grid p {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.report-information-grid span {
-  color: #68778b;
-}
-
-.report-information-grid span::after {
-  content: ":";
-}
-
-.report-information-grid strong {
-  color: var(--report-text);
+.tr-student-grid dt {
+  font-size: 0.625rem;
   font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tr-muted);
 }
 
-.report-stat-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 14px;
+.tr-student-grid dd {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.report-stat {
-  min-height: 66px;
-  padding: 10px 12px;
-  border: 1px solid var(--report-border);
-  border-top: 3px solid var(--report-accent);
-  border-radius: 5px;
-  background: #fff;
+.tr-student-name {
+  grid-column: 1 / -1;
 }
 
-.report-stat-primary {
-  border-top-color: var(--report-primary);
-  background: var(--report-soft);
-}
-
-.report-stat span {
-  display: block;
-  color: #637187;
-  font-size: 9px;
+.tr-student-name dd {
+  font-size: 1rem;
   font-weight: 800;
-  letter-spacing: 0.055em;
 }
 
-.report-stat strong {
-  display: block;
-  margin-top: 5px;
-  color: var(--report-primary);
-  font-size: 20px;
-  font-weight: 800;
-  line-height: 1.2;
+/* ---------- C. Academic performance table ---------- */
+
+.tr-performance {
+  margin-top: 0.75rem;
 }
 
-.report-performance {
-  margin-top: 20px;
-}
-
-.report-section-heading {
-  margin-bottom: 9px;
-  padding-bottom: 7px;
-  border-bottom: 2px solid var(--report-primary);
-  color: var(--report-primary);
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.report-table,
-.report-grading-table {
+.tr-table {
   width: 100%;
   border-collapse: collapse;
-  table-layout: auto;
-}
-
-.report-table {
-  font-size: 9px;
-}
-
-.report-table thead {
-  background: var(--report-primary);
-  color: #fff;
-}
-
-.report-table th {
-  padding: 8px 5px;
-  border: 1px solid var(--report-primary-dark);
-  text-align: center;
-  font-size: 8px;
-  font-weight: 800;
+  font-size: var(--tr-font);
   line-height: 1.25;
-  white-space: normal;
 }
 
-.report-table th small {
+.tr-table thead th {
+  background: var(--tr-accent);
+  color: #fff;
+  padding: 0.5rem 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.tr-table thead th small {
   display: block;
-  margin-top: 3px;
-  color: #f4dfb1;
-  font-size: 7px;
+  margin-top: 0.0625rem;
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  opacity: 0.85;
+}
+
+.tr-table th:first-child,
+.tr-table td:first-child {
+  padding-left: 0.5rem;
+}
+
+.tr-table th:last-child,
+.tr-table td:last-child {
+  padding-right: 0.5rem;
+}
+
+.tr-table tbody th,
+.tr-table tbody td {
+  padding: var(--tr-row-pad) 0.375rem;
+  border-bottom: 1px solid var(--tr-line);
+  vertical-align: middle;
+}
+
+.tr-table tbody tr:nth-child(even) {
+  background: var(--tr-row-alt);
+}
+
+.tr-table tbody tr {
+  break-inside: avoid;
+}
+
+.tr-col-subject {
+  width: auto;
+}
+
+.tr-subject {
+  text-align: left;
   font-weight: 600;
+  overflow-wrap: break-word;
+  hyphens: manual;
 }
 
-.report-table .report-subject-heading {
-  min-width: 150px;
-  text-align: left;
-}
-
-.report-table td {
-  padding: 7px 5px;
-  border: 1px solid var(--report-border);
-  text-align: center;
-  font-size: 9px;
-  line-height: 1.25;
-}
-
-.report-table tbody tr:nth-child(even) {
-  background: #f4f7fb;
-}
-
-.report-table .report-subject-name {
-  text-align: left;
-  font-weight: 650;
-}
-
-.report-table .report-total-cell,
-.report-table .report-grade-cell {
-  color: var(--report-primary);
+.tr-flag {
+  margin-left: 0.125rem;
+  color: #b45309;
+  font-size: 0.8em;
   font-weight: 800;
+  line-height: 0;
 }
 
-.report-table-note {
-  margin-top: 8px;
-  color: #65748a;
-  font-size: 9px;
-  line-height: 1.4;
+/* Numeric columns shrink to their content so the subject name gets the room. */
+.tr-table th.tr-num,
+.tr-table td.tr-num,
+.tr-table th.tr-center,
+.tr-table td.tr-center {
+  width: 1%;
+  white-space: nowrap;
 }
 
-.report-result-status {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 14px;
-  padding: 10px 12px;
-  border-left: 4px solid var(--report-accent);
-  background: #f7f8fa;
-  font-size: 10px;
+.tr-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
-.report-footer {
-  margin-top: 18px;
-  padding-top: 9px;
-  border-top: 1px solid var(--report-border);
-  color: #718096;
+.tr-table thead th.tr-num {
+  text-align: right;
+}
+
+.tr-center {
   text-align: center;
-  font-size: 9px;
 }
 
-.report-second-page-header {
-  padding-bottom: 15px;
-  border-bottom: 3px solid var(--report-primary);
+.tr-table thead th.tr-center {
+  text-align: center;
 }
 
-.report-second-page-header h2 {
-  color: var(--report-primary);
-  font-size: 19px;
+.tr-num small {
+  margin-left: 0.0625rem;
+  font-size: 0.75em;
+  color: var(--tr-muted);
+}
+
+.tr-table thead th.tr-num small {
+  display: block;
+  margin-left: 0;
+  color: inherit;
+}
+
+.tr-average {
+  font-weight: 700;
+}
+
+.tr-grade {
+  display: inline-block;
+  min-width: 1.75rem;
+  border-radius: 999px;
+  background: var(--tr-accent-soft);
+  border: 1px solid var(--tr-accent-line);
+  padding: 0.0625rem 0.4rem;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  color: var(--tr-accent);
 }
 
-.report-second-page-header p {
-  margin-top: 5px;
-  color: #64748b;
-  font-size: 11px;
+.tr-empty {
+  padding: 1rem;
+  text-align: center;
+  color: var(--tr-muted);
 }
 
-.report-grading-section {
-  margin-top: 22px;
-}
+/* ---------- D. Summary ---------- */
 
-.report-grading-table {
-  font-size: 11px;
-}
-
-.report-grading-table th {
-  padding: 9px;
-  background: var(--report-primary);
-  color: #fff;
-  text-align: left;
-}
-
-.report-grading-table td {
-  padding: 9px;
-  border: 1px solid var(--report-border);
-}
-
-.report-grading-table tbody tr:nth-child(even) {
-  background: #f4f7fb;
-}
-
-.report-empty-note {
-  padding: 12px;
-  border: 1px dashed var(--report-border);
-  color: #64748b;
-  font-size: 11px;
-}
-
-.report-comment-section {
-  margin-top: 25px;
-}
-
-.report-comment-space {
-  min-height: 95px;
-  border: 1px solid var(--report-border);
-  border-radius: 5px;
-  background-image: linear-gradient(
-    to bottom,
-    transparent 31px,
-    #e8edf3 32px
-  );
-  background-size: 100% 32px;
-}
-
-.report-signature-grid {
+.tr-summary {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 60px;
-  margin-top: 48px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  break-inside: avoid;
 }
 
-.report-signature-grid > div {
+.tr-summary > div {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  font-size: 10px;
+  gap: 0.125rem;
+  border: 1px solid var(--tr-line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.625rem;
 }
 
-.report-signature-line {
-  width: 100%;
-  height: 1px;
-  margin-bottom: 4px;
-  background: #263548;
+.tr-summary span {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tr-muted);
 }
 
-.report-signature-grid span {
-  color: #64748b;
+.tr-summary strong {
+  font-size: 1.125rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
 }
 
-/* =========================================================
-   RESPONSIVE REPORT PREVIEW
-   ========================================================= */
+.tr-summary .tr-summary-primary {
+  background: var(--tr-accent);
+  border-color: var(--tr-accent);
+}
 
-@media screen and (max-width: 700px) {
-  .report-paper {
-    padding: 16px;
+.tr-summary .tr-summary-primary span,
+.tr-summary .tr-summary-primary strong {
+  color: #fff;
+}
+
+.tr-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.875rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: var(--tr-muted);
+  break-inside: avoid;
+}
+
+.tr-key li {
+  white-space: nowrap;
+}
+
+.tr-key strong {
+  color: var(--tr-accent);
+}
+
+.tr-notes {
+  margin: 0.5rem 0 0;
+  padding: 0.375rem 0.5rem;
+  list-style: none;
+  border: 1px solid #e7b84a;
+  border-radius: 0.375rem;
+  background: #fff7e0;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  color: #5c4300;
+  break-inside: avoid;
+}
+
+.tr-notes li + li {
+  margin-top: 0.1875rem;
+}
+
+/* ---------- E. Comments and signatures ---------- */
+
+.tr-comments {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  margin-top: 0.75rem;
+  break-inside: avoid;
+}
+
+.tr-comment {
+  border: 1px solid var(--tr-line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.625rem 0.375rem;
+  break-inside: avoid;
+}
+
+.tr-comment h3 {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tr-accent);
+}
+
+.tr-comment-space {
+  min-height: 3.25rem;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(1.25rem - 1px),
+    var(--tr-line) calc(1.25rem - 1px),
+    var(--tr-line) 1.25rem
+  );
+}
+
+.tr-signature {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.625rem;
+  color: var(--tr-muted);
+}
+
+.tr-signature span {
+  flex: 1;
+  border-top: 1px solid var(--tr-muted);
+  padding-top: 0.125rem;
+}
+
+.tr-signature span:last-child {
+  flex: 0 0 38%;
+}
+
+.tr-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-top: 0.625rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--tr-line);
+  font-size: 0.625rem;
+  color: var(--tr-muted);
+}
+
+.tr-draft {
+  color: #b42318;
+  letter-spacing: 0.04em;
+}
+
+/* ---------- Small phones ---------- */
+
+@media (max-width: 479px) {
+  .tr-paper {
+    padding: 0.75rem;
   }
 
-  .report-header-grid {
-    grid-template-columns: 55px minmax(0, 1fr) 65px;
-    gap: 8px;
+  .tr-table {
+    --tr-font: 0.8125rem;
   }
 
-  .report-logo img,
-  .report-logo-empty {
-    width: 48px;
-    height: 48px;
+  .tr-table thead th,
+  .tr-table thead th.tr-num,
+  .tr-table thead th.tr-center {
+    padding: 0.4rem 0.2rem;
+    font-size: 0.5625rem;
+    letter-spacing: 0;
+    white-space: normal;
   }
 
-  .report-school-identity h1 {
-    font-size: 15px;
+  .tr-table tbody th,
+  .tr-table tbody td {
+    padding-inline: 0.2rem;
   }
 
-  .report-passport img,
-  .report-passport-empty {
-    width: 58px;
-    height: 72px;
+  .tr-table th:first-child,
+  .tr-table td:first-child {
+    padding-left: 0.375rem;
   }
 
-  .report-information-grid {
-    gap: 9px;
+  .tr-table th:last-child,
+  .tr-table td:last-child {
+    padding-right: 0.375rem;
   }
 
-  .report-stat-grid {
+  .tr-grade {
+    min-width: 1.5rem;
+    padding-inline: 0.25rem;
+  }
+
+  /* Per-cell "/max" stacks under the mark so the subject column keeps its room. */
+  .tr-table td.tr-num small {
+    display: block;
+    margin-left: 0;
+    line-height: 1.1;
+  }
+}
+
+/* ---------- Very small phones (<= 359px) ---------- */
+
+@media (max-width: 359px) {
+  .tr-paper {
+    padding: 0.625rem;
+  }
+
+  .tr-table {
+    --tr-font: 0.75rem;
+  }
+
+  .tr-table tbody th,
+  .tr-table tbody td {
+    padding-inline: 0.125rem;
+  }
+
+  .tr-table th:first-child,
+  .tr-table td:first-child {
+    padding-left: 0.25rem;
+  }
+
+  .tr-table th:last-child,
+  .tr-table td:last-child {
+    padding-right: 0.25rem;
+  }
+
+  .tr-grade {
+    min-width: 1.25rem;
+    padding-inline: 0.1875rem;
+  }
+}
+
+/* ---------- Larger screens ---------- */
+
+@media (min-width: 640px) {
+  .tr-paper {
+    padding: 1.5rem 1.75rem;
+  }
+
+  .tr-logo {
+    width: 4rem;
+    height: 4rem;
+  }
+
+  .tr-school h2 {
+    font-size: 1.25rem;
+  }
+
+  .tr-student-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tr-table {
+    --tr-font: 0.875rem;
+  }
+
+  .tr-table tbody th,
+  .tr-table tbody td {
+    padding: 0.5rem 0.625rem;
+  }
+
+  .tr-table thead th {
+    padding: 0.5rem 0.625rem;
+  }
+
+  .tr-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tr-comments {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .report-table {
-    min-width: 850px;
-  }
 }
 
 /* =========================================================
-   PRINT — LEARNER REPORT ONLY
-   A4 LANDSCAPE, TWO INTENDED REPORT PAGES
+   PRINT — A4 PORTRAIT, ONE PAGE
+   Fixed physical units, no scaling. Density tiers shrink spacing
+   first; the font never drops below 9pt.
    ========================================================= */
 
 @media print {
   @page {
-    size: A4 landscape;
-    margin: 8mm;
+    size: A4 portrait;
+    margin: 10mm;
   }
 
   html,
   body {
-    width: 100% !important;
-    min-width: 0 !important;
+    width: auto !important;
+    height: auto !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #fff !important;
-    color: #202b3a !important;
-  }
-
-  /*
-   * Hide dashboard content and explicitly reveal
-   * the report and all its descendants.
-   */
-  body * {
-    visibility: hidden !important;
-  }
-
-  .report-document,
-  .report-document * {
-    visibility: visible !important;
-  }
-
-  .report-toolbar {
-    display: none !important;
-  }
-
-  .report-page {
-    width: 100% !important;
-    max-width: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-  }
-
-  .report-document {
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
-    display: block !important;
-    width: 100% !important;
-    max-width: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    gap: 0 !important;
-    color: #202b3a !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
 
-  .report-paper {
-    position: relative !important;
+  /*
+   * Remove every element that neither contains nor sits inside the report
+   * (sidebar, header, toolbar, alerts, toasts). display:none, not
+   * visibility:hidden, so nothing can spill onto extra blank pages.
+   */
+  body:has(.tr-document)
+    *:not(:has(.tr-document)):not(.tr-document):not(.tr-document *) {
+    display: none !important;
+  }
+
+  /* Neutralise layout constraints on the report's ancestors. */
+  body:has(.tr-document) *:has(.tr-document) {
     display: block !important;
-    width: 100% !important;
+    position: static !important;
+    width: auto !important;
     max-width: none !important;
+    height: auto !important;
     min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
+    overflow: visible !important;
     background: #fff !important;
+    box-shadow: none !important;
   }
 
-  /*
-   * Only page one forces a page break.
-   * Page two must not force another break.
-   */
-  .report-page-one {
-    break-after: page !important;
-    page-break-after: always !important;
+  .tr-document {
+    color: #000;
+    font-size: 9.5pt;
+    --tr-font: 9.5pt;
+    --tr-row-pad: 1.1mm;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
-  .report-page-two {
-    break-before: auto !important;
-    page-break-before: auto !important;
+  .tr-document[data-density="compact"] {
+    --tr-font: 9pt;
+    --tr-row-pad: 0.8mm;
   }
 
-  .report-header,
-  .report-learner-panel,
-  .report-stat-grid,
-  .report-result-status,
-  .report-grading-section,
-  .report-comment-section,
-  .report-signature-grid {
+  .tr-document[data-density="dense"] {
+    --tr-font: 9pt;
+    --tr-row-pad: 0.5mm;
+  }
+
+  .tr-document[data-density="tight"] {
+    --tr-font: 9pt;
+    --tr-row-pad: 0.3mm;
+  }
+
+  .tr-paper {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #fff;
+  }
+
+  .tr-header {
+    gap: 4mm;
+    padding-bottom: 2.5mm;
+  }
+
+  .tr-logo {
+    width: 15mm;
+    height: 15mm;
+  }
+
+  .tr-school h2 {
+    font-size: 15pt;
+  }
+
+  .tr-school p {
+    font-size: 8.5pt;
+  }
+
+  .tr-title {
+    margin-top: 2.5mm;
+  }
+
+  .tr-title h1 {
+    font-size: 12pt;
+  }
+
+  .tr-title p {
+    font-size: 9pt;
+  }
+
+  .tr-student {
+    margin-top: 2.5mm;
+    padding: 2mm 3mm;
     break-inside: avoid;
-    page-break-inside: avoid;
   }
 
-  .report-performance {
-    break-inside: auto;
-    page-break-inside: auto;
+  .tr-student-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.5mm 4mm;
   }
 
-  .report-table,
-  .report-grading-table {
-    width: 100% !important;
-    min-width: 0 !important;
-    border-collapse: collapse !important;
+  .tr-student-grid dt {
+    font-size: 7pt;
   }
 
-  .report-table {
-    table-layout: auto;
-    font-size: 7.5px !important;
+  .tr-student-grid dd {
+    font-size: 9.5pt;
   }
 
-  .report-table thead {
+  .tr-student-name dd {
+    font-size: 11.5pt;
+  }
+
+  .tr-passport {
+    width: 22mm;
+    height: 27mm;
+    font-size: 6.5pt;
+  }
+
+  .tr-document[data-density="dense"] .tr-passport,
+  .tr-document[data-density="tight"] .tr-passport {
+    width: 17mm;
+    height: 21mm;
+  }
+
+  .tr-performance {
+    margin-top: 3mm;
+  }
+
+  .tr-table thead {
     display: table-header-group;
   }
 
-  .report-table tr {
+  .tr-table thead th {
+    padding: 1.6mm 1.5mm;
+    font-size: 8pt;
+  }
+
+  .tr-table thead th small {
+    font-size: 7pt;
+  }
+
+  .tr-table tbody th,
+  .tr-table tbody td {
+    padding: var(--tr-row-pad) 1.5mm;
+  }
+
+  .tr-table tr {
     break-inside: avoid;
-    page-break-inside: avoid;
   }
 
-  .report-table th,
-  .report-table td {
-    padding: 4px 3px !important;
-    font-size: 7.5px !important;
-    line-height: 1.25 !important;
-    overflow-wrap: anywhere;
+  .tr-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2mm;
+    margin-top: 3mm;
   }
 
-  .report-table .report-subject-heading {
-    min-width: 0 !important;
+  .tr-summary > div {
+    padding: 1.2mm 2.5mm;
   }
 
-  .report-stat {
-    min-height: 55px;
-    padding: 7px 9px;
+  .tr-summary span {
+    font-size: 7pt;
   }
 
-  .report-stat strong {
-    font-size: 16px;
+  .tr-summary strong {
+    font-size: 13pt;
   }
 
-  .report-footer {
-    margin-top: 10px;
+  .tr-key {
+    margin-top: 2mm;
+    gap: 0 4mm;
+    font-size: 7.5pt;
   }
 
-  .report-comment-space {
-    min-height: 95px;
+  .tr-notes {
+    margin-top: 2mm;
+    padding: 1.2mm 2mm;
+    font-size: 7.5pt;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
-  .report-signature-grid {
-    margin-top: 35px;
+  .tr-comments {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3mm;
+    margin-top: 3mm;
   }
 
-  .report-document img {
+  .tr-comment {
+    padding: 2mm 3mm 1.5mm;
+  }
+
+  .tr-comment h3 {
+    font-size: 8pt;
+  }
+
+  .tr-comment-space {
+    min-height: 16mm;
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(6mm - 0.25mm),
+      var(--tr-line) calc(6mm - 0.25mm),
+      var(--tr-line) 6mm
+    );
+  }
+
+  .tr-document[data-density="compact"] .tr-comment-space {
+    min-height: 13mm;
+  }
+
+  .tr-document[data-density="dense"] .tr-comment-space {
+    min-height: 10mm;
+  }
+
+  .tr-document[data-density="tight"] .tr-comment-space {
+    min-height: 8mm;
+  }
+
+  .tr-signature {
+    margin-top: 2mm;
+    font-size: 7.5pt;
+  }
+
+  .tr-footer {
+    margin-top: 2mm;
+    font-size: 7.5pt;
+  }
+
+  .tr-document img {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
