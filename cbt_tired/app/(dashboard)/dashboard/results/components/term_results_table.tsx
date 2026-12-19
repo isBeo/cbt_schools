@@ -19,12 +19,6 @@ const REQUIRED_COMPONENT_ORDER = [
   "Theory",
 ]
 
-const formatScore = (value: number) =>
-  value.toLocaleString(undefined, {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  })
-
 export default async function TermResultsTable({
   selectedClassId,
   selectedSubjectId,
