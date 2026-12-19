@@ -1,0 +1,2 @@
+ALTER TABLE "school"
+ADD COLUMN "reportAccentColor" VARCHAR(7) NOT NULL DEFAULT '#1D4ED8';
