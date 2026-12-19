@@ -13,6 +13,7 @@ export type TermReportSheetProps = {
     address: string | null
     code: string | null
     logoUrl: string | null
+    reportAccentColor: string
   }
   student: {
     name: string
@@ -101,7 +102,11 @@ export default function TermReportSheet({
   })
 
   return (
-    <article className="tr-document" data-density={density}>
+    <article
+      className="tr-document"
+      data-density={density}
+      style={{ "--school-report-accent": school.reportAccentColor } as React.CSSProperties}
+    >
       <section className="tr-paper">
         {/* A. SCHOOL HEADER */}
         <header className="tr-header">
