@@ -806,3 +806,1765 @@
     -webkit-print-color-adjust: exact;
   }
 }
+/* =========================================================
+   STUDENT TERM REPORT — screen (mobile-first) + A4 portrait print
+   Colours are report tokens. A school can override --school-report-accent
+   (or any --tr-* token) on .tr-document without touching this file.
+   The paper is always light so printed output is never theme-dependent.
+   ========================================================= */
+
+.tr-page {
+  margin-inline: auto;
+  max-width: 54rem;
+  padding: 0.25rem 0 2rem;
+}
+
+.tr-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.tr-toolbar h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tr-toolbar p {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.tr-alert {
+  margin-bottom: 0.75rem;
+  border: 1px solid #e7b84a;
+  border-radius: 0.5rem;
+  background: #fff7e0;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: #5c4300;
+}
+
+.tr-document {
+  --tr-accent: var(--school-report-accent, oklch(0.42 0.14 255));
+  --tr-accent-soft: color-mix(in oklch, var(--tr-accent) 8%, #fff);
+  --tr-accent-line: color-mix(in oklch, var(--tr-accent) 22%, #fff);
+  --tr-ink: #18202c;
+  --tr-muted: #596478;
+  --tr-line: #dde3ec;
+  --tr-row-alt: #f5f7fb;
+
+  /* Density hooks (overridden per data-density below). */
+  --tr-row-pad: 0.4rem;
+  --tr-font: 0.8125rem;
+
+  color: var(--tr-ink);
+  font-family: inherit;
+}
+
+.tr-paper {
+  background: #fff;
+  border: 1px solid var(--tr-line);
+  border-radius: 0.75rem;
+  padding: 0.875rem;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.06);
+}
+
+/* ---------- A. Header ---------- */
+
+.tr-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 2px solid var(--tr-accent);
+}
+
+.tr-logo {
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+}
+
+.tr-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.tr-logo-empty {
+  width: 100%;
+  height: 100%;
+  border: 1px dashed var(--tr-line);
+  border-radius: 0.5rem;
+}
+
+.tr-school {
+  min-width: 0;
+  flex: 1;
+}
+
+.tr-school h2 {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--tr-accent);
+  overflow-wrap: anywhere;
+}
+
+.tr-school p {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--tr-muted);
+}
+
+.tr-title {
+  margin-top: 0.625rem;
+  text-align: center;
+}
+
+.tr-title h1 {
+  font-size: 0.9375rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--tr-ink);
+}
+
+.tr-title p {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  color: var(--tr-muted);
+}
+
+/* ---------- B. Student information ---------- */
+
+.tr-student {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  border: 1px solid var(--tr-accent-line);
+  border-radius: 0.5rem;
+  background: var(--tr-accent-soft);
+  padding: 0.625rem 0.75rem;
+}
+
+.tr-passport {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  height: 5rem;
+  overflow: hidden;
+  border: 1px dashed var(--tr-accent-line);
+  border-radius: 0.25rem;
+  background: #fff;
+  text-align: center;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--tr-muted);
+}
+
+.tr-passport img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tr-student-grid {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem 0.75rem;
+  margin: 0;
+}
+
+.tr-student-grid dt {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tr-muted);
+}
+
+.tr-student-grid dd {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tr-student-name {
+  grid-column: 1 / -1;
+}
+
+.tr-student-name dd {
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+/* ---------- C. Academic performance table ---------- */
+
+.tr-performance {
+  margin-top: 0.75rem;
+}
+
+.tr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--tr-font);
+  line-height: 1.25;
+}
+
+.tr-table thead th {
+  background: var(--tr-accent);
+  color: #fff;
+  padding: 0.5rem 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.tr-table thead th small {
+  display: block;
+  margin-top: 0.0625rem;
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  opacity: 0.85;
+}
+
+.tr-table th:first-child,
+.tr-table td:first-child {
+  padding-left: 0.5rem;
+}
+
+.tr-table th:last-child,
+.tr-table td:last-child {
+  padding-right: 0.5rem;
+}
+
+.tr-table tbody th,
+.tr-table tbody td {
+  padding: var(--tr-row-pad) 0.375rem;
+  border-bottom: 1px solid var(--tr-line);
+  vertical-align: middle;
+}
+
+.tr-table tbody tr:nth-child(even) {
+  background: var(--tr-row-alt);
+}
+
+.tr-table tbody tr {
+  break-inside: avoid;
+}
+
+.tr-col-subject {
+  width: auto;
+}
+
+.tr-subject {
+  text-align: left;
+  font-weight: 600;
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+.tr-flag {
+  margin-left: 0.125rem;
+  color: #b45309;
+  font-size: 0.8em;
+  font-weight: 800;
+  line-height: 0;
+}
+
+/* Numeric columns shrink to their content so the subject name gets the room. */
+.tr-table th.tr-num,
+.tr-table td.tr-num,
+.tr-table th.tr-center,
+.tr-table td.tr-center {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.tr-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-table thead th.tr-num {
+  text-align: right;
+}
+
+.tr-center {
+  text-align: center;
+}
+
+.tr-table thead th.tr-center {
+  text-align: center;
+}
+
+.tr-num small {
+  margin-left: 0.0625rem;
+  font-size: 0.75em;
+  color: var(--tr-muted);
+}
+
+.tr-table thead th.tr-num small {
+  display: block;
+  margin-left: 0;
+  color: inherit;
+}
+
+.tr-average {
+  font-weight: 700;
+}
+
+.tr-grade {
+  display: inline-block;
+  min-width: 1.75rem;
+  border-radius: 999px;
+  background: var(--tr-accent-soft);
+  border: 1px solid var(--tr-accent-line);
+  padding: 0.0625rem 0.4rem;
+  font-weight: 800;
+  color: var(--tr-accent);
+}
+
+.tr-empty {
+  padding: 1rem;
+  text-align: center;
+  color: var(--tr-muted);
+}
+
+/* ---------- D. Summary ---------- */
+
+.tr-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  break-inside: avoid;
+}
+
+.tr-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  border: 1px solid var(--tr-line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.625rem;
+}
+
+.tr-summary span {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tr-muted);
+}
+
+.tr-summary strong {
+  font-size: 1.125rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.tr-summary .tr-summary-primary {
+  background: var(--tr-accent);
+  border-color: var(--tr-accent);
+}
+
+.tr-summary .tr-summary-primary span,
+.tr-summary .tr-summary-primary strong {
+  color: #fff;
+}
+
+.tr-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.875rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: var(--tr-muted);
+  break-inside: avoid;
+}
+
+.tr-key li {
+  white-space: nowrap;
+}
+
+.tr-key strong {
+  color: var(--tr-accent);
+}
+
+.tr-notes {
+  margin: 0.5rem 0 0;
+  padding: 0.375rem 0.5rem;
+  list-style: none;
+  border: 1px solid #e7b84a;
+  border-radius: 0.375rem;
+  background: #fff7e0;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  color: #5c4300;
+  break-inside: avoid;
+}
+
+.tr-notes li + li {
+  margin-top: 0.1875rem;
+}
+
+/* ---------- E. Comments and signatures ---------- */
+
+.tr-comments {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  margin-top: 0.75rem;
+  break-inside: avoid;
+}
+
+.tr-comment {
+  border: 1px solid var(--tr-line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.625rem 0.375rem;
+  break-inside: avoid;
+}
+
+.tr-comment h3 {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tr-accent);
+}
+
+.tr-comment-space {
+  min-height: 3.25rem;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(1.25rem - 1px),
+    var(--tr-line) calc(1.25rem - 1px),
+    var(--tr-line) 1.25rem
+  );
+}
+
+.tr-signature {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.625rem;
+  color: var(--tr-muted);
+}
+
+.tr-signature span {
+  flex: 1;
+  border-top: 1px solid var(--tr-muted);
+  padding-top: 0.125rem;
+}
+
+.tr-signature span:last-child {
+  flex: 0 0 38%;
+}
+
+.tr-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-top: 0.625rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--tr-line);
+  font-size: 0.625rem;
+  color: var(--tr-muted);
+}
+
+.tr-draft {
+  color: #b42318;
+  letter-spacing: 0.04em;
+}
+
+/* ---------- Small phones ---------- */
+
+@media (max-width: 479px) {
+  .tr-paper {
+    padding: 0.75rem;
+  }
+
+  .tr-table {
+    --tr-font: 0.8125rem;
+  }
+
+  .tr-table thead th,
+  .tr-table thead th.tr-num,
+  .tr-table thead th.tr-center {
+    padding: 0.4rem 0.2rem;
+    font-size: 0.5625rem;
+    letter-spacing: 0;
+    white-space: normal;
+  }
+
+  .tr-table tbody th,
+  .tr-table tbody td {
+    padding-inline: 0.2rem;
+  }
+
+  .tr-table th:first-child,
+  .tr-table td:first-child {
+    padding-left: 0.375rem;
+  }
+
+  .tr-table th:last-child,
+  .tr-table td:last-child {
+    padding-right: 0.375rem;
+  }
+
+  .tr-grade {
+    min-width: 1.5rem;
+    padding-inline: 0.25rem;
+  }
+
+  /* Per-cell "/max" stacks under the mark so the subject column keeps its room. */
+  .tr-table td.tr-num small {
+    display: block;
+    margin-left: 0;
+    line-height: 1.1;
+  }
+}
+
+/* ---------- Very small phones (<= 359px) ---------- */
+
+@media (max-width: 359px) {
+  .tr-paper {
+    padding: 0.625rem;
+  }
+
+  .tr-table {
+    --tr-font: 0.75rem;
+  }
+
+  .tr-table tbody th,
+  .tr-table tbody td {
+    padding-inline: 0.125rem;
+  }
+
+  .tr-table th:first-child,
+  .tr-table td:first-child {
+    padding-left: 0.25rem;
+  }
+
+  .tr-table th:last-child,
+  .tr-table td:last-child {
+    padding-right: 0.25rem;
+  }
+
+  .tr-grade {
+    min-width: 1.25rem;
+    padding-inline: 0.1875rem;
+  }
+}
+
+/* ---------- Larger screens ---------- */
+
+@media (min-width: 640px) {
+  .tr-paper {
+    padding: 1.5rem 1.75rem;
+  }
+
+  .tr-logo {
+    width: 4rem;
+    height: 4rem;
+  }
+
+  .tr-school h2 {
+    font-size: 1.25rem;
+  }
+
+  .tr-student-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tr-table {
+    --tr-font: 0.875rem;
+  }
+
+  .tr-table tbody th,
+  .tr-table tbody td {
+    padding: 0.5rem 0.625rem;
+  }
+
+  .tr-table thead th {
+    padding: 0.5rem 0.625rem;
+  }
+
+  .tr-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tr-comments {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* =========================================================
+   PRINT — A4 PORTRAIT, ONE PAGE
+   Fixed physical units, no scaling. Density tiers shrink spacing
+   first; the font never drops below 9pt.
+   ========================================================= */
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /*
+   * Remove every element that neither contains nor sits inside the report
+   * (sidebar, header, toolbar, alerts, toasts). display:none, not
+   * visibility:hidden, so nothing can spill onto extra blank pages.
+   */
+  body:has(.tr-document)
+    *:not(:has(.tr-document)):not(.tr-document):not(.tr-document *) {
+    display: none !important;
+  }
+
+  /* Neutralise layout constraints on the report's ancestors. */
+  body:has(.tr-document) *:has(.tr-document) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  .tr-document {
+    color: #000;
+    font-size: 9.5pt;
+    --tr-font: 9.5pt;
+    --tr-row-pad: 1.1mm;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .tr-document[data-density="compact"] {
+    --tr-font: 9pt;
+    --tr-row-pad: 0.8mm;
+  }
+
+  .tr-document[data-density="dense"] {
+    --tr-font: 9pt;
+    --tr-row-pad: 0.5mm;
+  }
+
+  .tr-document[data-density="tight"] {
+    --tr-font: 9pt;
+    --tr-row-pad: 0.3mm;
+  }
+
+  .tr-paper {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #fff;
+  }
+
+  .tr-header {
+    gap: 4mm;
+    padding-bottom: 2.5mm;
+  }
+
+  .tr-logo {
+    width: 15mm;
+    height: 15mm;
+  }
+
+  .tr-school h2 {
+    font-size: 15pt;
+  }
+
+  .tr-school p {
+    font-size: 8.5pt;
+  }
+
+  .tr-title {
+    margin-top: 2.5mm;
+  }
+
+  .tr-title h1 {
+    font-size: 12pt;
+  }
+
+  .tr-title p {
+    font-size: 9pt;
+  }
+
+  .tr-student {
+    margin-top: 2.5mm;
+    padding: 2mm 3mm;
+    break-inside: avoid;
+  }
+
+  .tr-student-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.5mm 4mm;
+  }
+
+  .tr-student-grid dt {
+    font-size: 7pt;
+  }
+
+  .tr-student-grid dd {
+    font-size: 9.5pt;
+  }
+
+  .tr-student-name dd {
+    font-size: 11.5pt;
+  }
+
+  .tr-passport {
+    width: 22mm;
+    height: 27mm;
+    font-size: 6.5pt;
+  }
+
+  .tr-document[data-density="dense"] .tr-passport,
+  .tr-document[data-density="tight"] .tr-passport {
+    width: 17mm;
+    height: 21mm;
+  }
+
+  .tr-performance {
+    margin-top: 3mm;
+  }
+
+  .tr-table thead {
+    display: table-header-group;
+  }
+
+  .tr-table thead th {
+    padding: 1.6mm 1.5mm;
+    font-size: 8pt;
+  }
+
+  .tr-table thead th small {
+    font-size: 7pt;
+  }
+
+  .tr-table tbody th,
+  .tr-table tbody td {
+    padding: var(--tr-row-pad) 1.5mm;
+  }
+
+  .tr-table tr {
+    break-inside: avoid;
+  }
+
+  .tr-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2mm;
+    margin-top: 3mm;
+  }
+
+  .tr-summary > div {
+    padding: 1.2mm 2.5mm;
+  }
+
+  .tr-summary span {
+    font-size: 7pt;
+  }
+
+  .tr-summary strong {
+    font-size: 13pt;
+  }
+
+  .tr-key {
+    margin-top: 2mm;
+    gap: 0 4mm;
+    font-size: 7.5pt;
+  }
+
+  .tr-notes {
+    margin-top: 2mm;
+    padding: 1.2mm 2mm;
+    font-size: 7.5pt;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .tr-comments {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3mm;
+    margin-top: 3mm;
+  }
+
+  .tr-comment {
+    padding: 2mm 3mm 1.5mm;
+  }
+
+  .tr-comment h3 {
+    font-size: 8pt;
+  }
+
+  .tr-comment-space {
+    min-height: 16mm;
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(6mm - 0.25mm),
+      var(--tr-line) calc(6mm - 0.25mm),
+      var(--tr-line) 6mm
+    );
+  }
+
+  .tr-document[data-density="compact"] .tr-comment-space {
+    min-height: 13mm;
+  }
+
+  .tr-document[data-density="dense"] .tr-comment-space {
+    min-height: 10mm;
+  }
+
+  .tr-document[data-density="tight"] .tr-comment-space {
+    min-height: 8mm;
+  }
+
+  .tr-signature {
+    margin-top: 2mm;
+    font-size: 7.5pt;
+  }
+
+  .tr-footer {
+    margin-top: 2mm;
+    font-size: 7.5pt;
+  }
+
+  .tr-document img {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}
+/* =========================================================
+   STUDENT TERM REPORT — screen (mobile-first) + A4 portrait print
+   Colours are report tokens. A school can override --school-report-accent
+   (or any --tr-* token) on .tr-document without touching this file.
+   The paper is always light so printed output is never theme-dependent.
+   ========================================================= */
+
+.tr-page {
+  margin-inline: auto;
+  max-width: 54rem;
+  padding: 0.25rem 0 2rem;
+}
+
+.tr-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.tr-toolbar h1 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tr-toolbar p {
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.tr-alert {
+  margin-bottom: 0.75rem;
+  border: 1px solid #e7b84a;
+  border-radius: 0.5rem;
+  background: #fff7e0;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: #5c4300;
+}
+
+.tr-document {
+  --tr-accent: var(--school-report-accent, oklch(0.42 0.14 255));
+  --tr-accent-soft: color-mix(in oklch, var(--tr-accent) 8%, #fff);
+  --tr-accent-line: color-mix(in oklch, var(--tr-accent) 22%, #fff);
+  --tr-ink: #18202c;
+  --tr-muted: #596478;
+  --tr-line: #dde3ec;
+  --tr-row-alt: #f5f7fb;
+
+  /* Density hooks (overridden per data-density below). */
+  --tr-row-pad: 0.4rem;
+  --tr-font: 0.8125rem;
+
+  color: var(--tr-ink);
+  font-family: inherit;
+}
+
+.tr-paper {
+  background: #fff;
+  border: 1px solid var(--tr-line);
+  border-radius: 0.75rem;
+  padding: 0.875rem;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.06);
+}
+
+/* ---------- A. Header ---------- */
+
+.tr-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 2px solid var(--tr-accent);
+}
+
+.tr-logo {
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+}
+
+.tr-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.tr-logo-empty {
+  width: 100%;
+  height: 100%;
+  border: 1px dashed var(--tr-line);
+  border-radius: 0.5rem;
+}
+
+.tr-school {
+  min-width: 0;
+  flex: 1;
+}
+
+.tr-school h2 {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: var(--tr-accent);
+  overflow-wrap: anywhere;
+}
+
+.tr-school p {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--tr-muted);
+}
+
+.tr-title {
+  margin-top: 0.625rem;
+  text-align: center;
+}
+
+.tr-title h1 {
+  font-size: 0.9375rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--tr-ink);
+}
+
+.tr-title p {
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  color: var(--tr-muted);
+}
+
+/* ---------- B. Student information ---------- */
+
+.tr-student {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  border: 1px solid var(--tr-accent-line);
+  border-radius: 0.5rem;
+  background: var(--tr-accent-soft);
+  padding: 0.625rem 0.75rem;
+}
+
+.tr-passport {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  height: 5rem;
+  overflow: hidden;
+  border: 1px dashed var(--tr-accent-line);
+  border-radius: 0.25rem;
+  background: #fff;
+  text-align: center;
+  font-size: 0.5625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  color: var(--tr-muted);
+}
+
+.tr-passport img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tr-student-grid {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.375rem 0.75rem;
+  margin: 0;
+}
+
+.tr-student-grid dt {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tr-muted);
+}
+
+.tr-student-grid dd {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tr-student-name {
+  grid-column: 1 / -1;
+}
+
+.tr-student-name dd {
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+/* ---------- C. Academic performance table ---------- */
+
+.tr-performance {
+  margin-top: 0.75rem;
+}
+
+.tr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--tr-font);
+  line-height: 1.25;
+}
+
+.tr-table thead th {
+  background: var(--tr-accent);
+  color: #fff;
+  padding: 0.5rem 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.tr-table thead th small {
+  display: block;
+  margin-top: 0.0625rem;
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  opacity: 0.85;
+}
+
+.tr-table th:first-child,
+.tr-table td:first-child {
+  padding-left: 0.5rem;
+}
+
+.tr-table th:last-child,
+.tr-table td:last-child {
+  padding-right: 0.5rem;
+}
+
+.tr-table tbody th,
+.tr-table tbody td {
+  padding: var(--tr-row-pad) 0.375rem;
+  border-bottom: 1px solid var(--tr-line);
+  vertical-align: middle;
+}
+
+.tr-table tbody tr:nth-child(even) {
+  background: var(--tr-row-alt);
+}
+
+.tr-table tbody tr {
+  break-inside: avoid;
+}
+
+.tr-col-subject {
+  width: auto;
+}
+
+.tr-subject {
+  text-align: left;
+  font-weight: 600;
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+.tr-flag {
+  margin-left: 0.125rem;
+  color: #b45309;
+  font-size: 0.8em;
+  font-weight: 800;
+  line-height: 0;
+}
+
+/* Numeric columns shrink to their content so the subject name gets the room. */
+.tr-table th.tr-num,
+.tr-table td.tr-num,
+.tr-table th.tr-center,
+.tr-table td.tr-center {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.tr-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-table thead th.tr-num {
+  text-align: right;
+}
+
+.tr-center {
+  text-align: center;
+}
+
+.tr-table thead th.tr-center {
+  text-align: center;
+}
+
+.tr-num small {
+  margin-left: 0.0625rem;
+  font-size: 0.75em;
+  color: var(--tr-muted);
+}
+
+.tr-table thead th.tr-num small {
+  display: block;
+  margin-left: 0;
+  color: inherit;
+}
+
+.tr-average {
+  font-weight: 700;
+}
+
+.tr-grade {
+  display: inline-block;
+  min-width: 1.75rem;
+  border-radius: 999px;
+  background: var(--tr-accent-soft);
+  border: 1px solid var(--tr-accent-line);
+  padding: 0.0625rem 0.4rem;
+  font-weight: 800;
+  color: var(--tr-accent);
+}
+
+.tr-empty {
+  padding: 1rem;
+  text-align: center;
+  color: var(--tr-muted);
+}
+
+/* ---------- D. Summary ---------- */
+
+.tr-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+  break-inside: avoid;
+}
+
+.tr-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  border: 1px solid var(--tr-line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.625rem;
+}
+
+.tr-summary span {
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tr-muted);
+}
+
+.tr-summary strong {
+  font-size: 1.125rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.tr-summary .tr-summary-primary {
+  background: var(--tr-accent);
+  border-color: var(--tr-accent);
+}
+
+.tr-summary .tr-summary-primary span,
+.tr-summary .tr-summary-primary strong {
+  color: #fff;
+}
+
+.tr-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.875rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+  color: var(--tr-muted);
+  break-inside: avoid;
+}
+
+.tr-key li {
+  white-space: nowrap;
+}
+
+.tr-key strong {
+  color: var(--tr-accent);
+}
+
+.tr-notes {
+  margin: 0.5rem 0 0;
+  padding: 0.375rem 0.5rem;
+  list-style: none;
+  border: 1px solid #e7b84a;
+  border-radius: 0.375rem;
+  background: #fff7e0;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  color: #5c4300;
+  break-inside: avoid;
+}
+
+.tr-notes li + li {
+  margin-top: 0.1875rem;
+}
+
+/* ---------- E. Comments and signatures ---------- */
+
+.tr-comments {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  margin-top: 0.75rem;
+  break-inside: avoid;
+}
+
+.tr-comment {
+  border: 1px solid var(--tr-line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.625rem 0.375rem;
+  break-inside: avoid;
+}
+
+.tr-comment h3 {
+  font-size: 0.6875rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tr-accent);
+}
+
+.tr-comment-space {
+  min-height: 3.25rem;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(1.25rem - 1px),
+    var(--tr-line) calc(1.25rem - 1px),
+    var(--tr-line) 1.25rem
+  );
+}
+
+.tr-signature {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-top: 0.5rem;
+  font-size: 0.625rem;
+  color: var(--tr-muted);
+}
+
+.tr-signature span {
+  flex: 1;
+  border-top: 1px solid var(--tr-muted);
+  padding-top: 0.125rem;
+}
+
+.tr-signature span:last-child {
+  flex: 0 0 38%;
+}
+
+.tr-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-top: 0.625rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--tr-line);
+  font-size: 0.625rem;
+  color: var(--tr-muted);
+}
+
+.tr-draft {
+  color: #b42318;
+  letter-spacing: 0.04em;
+}
+
+/* ---------- Small phones ---------- */
+
+@media (max-width: 479px) {
+  .tr-paper {
+    padding: 0.75rem;
+  }
+
+  .tr-table {
+    --tr-font: 0.8125rem;
+  }
+
+  .tr-table thead th,
+  .tr-table thead th.tr-num,
+  .tr-table thead th.tr-center {
+    padding: 0.4rem 0.2rem;
+    font-size: 0.5625rem;
+    letter-spacing: 0;
+    white-space: normal;
+  }
+
+  .tr-table tbody th,
+  .tr-table tbody td {
+    padding-inline: 0.2rem;
+  }
+
+  .tr-table th:first-child,
+  .tr-table td:first-child {
+    padding-left: 0.375rem;
+  }
+
+  .tr-table th:last-child,
+  .tr-table td:last-child {
+    padding-right: 0.375rem;
+  }
+
+  .tr-grade {
+    min-width: 1.5rem;
+    padding-inline: 0.25rem;
+  }
+
+  /* Per-cell "/max" stacks under the mark so the subject column keeps its room. */
+  .tr-table td.tr-num small {
+    display: block;
+    margin-left: 0;
+    line-height: 1.1;
+  }
+}
+
+/* ---------- Very small phones (<= 359px) ---------- */
+
+@media (max-width: 359px) {
+  .tr-paper {
+    padding: 0.625rem;
+  }
+
+  .tr-table {
+    --tr-font: 0.75rem;
+  }
+
+  .tr-table tbody th,
+  .tr-table tbody td {
+    padding-inline: 0.125rem;
+  }
+
+  .tr-table th:first-child,
+  .tr-table td:first-child {
+    padding-left: 0.25rem;
+  }
+
+  .tr-table th:last-child,
+  .tr-table td:last-child {
+    padding-right: 0.25rem;
+  }
+
+  .tr-grade {
+    min-width: 1.25rem;
+    padding-inline: 0.1875rem;
+  }
+}
+
+/* ---------- Larger screens ---------- */
+
+@media (min-width: 640px) {
+  .tr-paper {
+    padding: 1.5rem 1.75rem;
+  }
+
+  .tr-logo {
+    width: 4rem;
+    height: 4rem;
+  }
+
+  .tr-school h2 {
+    font-size: 1.25rem;
+  }
+
+  .tr-student-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tr-table {
+    --tr-font: 0.875rem;
+  }
+
+  .tr-table tbody th,
+  .tr-table tbody td {
+    padding: 0.5rem 0.625rem;
+  }
+
+  .tr-table thead th {
+    padding: 0.5rem 0.625rem;
+  }
+
+  .tr-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tr-comments {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* =========================================================
+   PRINT — A4 PORTRAIT, ONE PAGE
+   Fixed physical units, no scaling. Density tiers shrink spacing
+   first; the font never drops below 9pt.
+   ========================================================= */
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /*
+   * Remove every element that neither contains nor sits inside the report
+   * (sidebar, header, toolbar, alerts, toasts). display:none, not
+   * visibility:hidden, so nothing can spill onto extra blank pages.
+   */
+  body:has(.tr-document)
+    *:not(:has(.tr-document)):not(.tr-document):not(.tr-document *) {
+    display: none !important;
+  }
+
+  /* Neutralise layout constraints on the report's ancestors. */
+  body:has(.tr-document) *:has(.tr-document) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  .tr-document {
+    color: #000;
+    font-size: 9.5pt;
+    --tr-font: 9.5pt;
+    --tr-row-pad: 1.1mm;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .tr-document[data-density="compact"] {
+    --tr-font: 9pt;
+    --tr-row-pad: 0.8mm;
+  }
+
+  .tr-document[data-density="dense"] {
+    --tr-font: 9pt;
+    --tr-row-pad: 0.5mm;
+  }
+
+  .tr-document[data-density="tight"] {
+    --tr-font: 9pt;
+    --tr-row-pad: 0.3mm;
+  }
+
+  .tr-paper {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #fff;
+  }
+
+  .tr-header {
+    gap: 4mm;
+    padding-bottom: 2.5mm;
+  }
+
+  .tr-logo {
+    width: 15mm;
+    height: 15mm;
+  }
+
+  .tr-school h2 {
+    font-size: 15pt;
+  }
+
+  .tr-school p {
+    font-size: 8.5pt;
+  }
+
+  .tr-title {
+    margin-top: 2.5mm;
+  }
+
+  .tr-title h1 {
+    font-size: 12pt;
+  }
+
+  .tr-title p {
+    font-size: 9pt;
+  }
+
+  .tr-student {
+    margin-top: 2.5mm;
+    padding: 2mm 3mm;
+    break-inside: avoid;
+  }
+
+  .tr-student-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.5mm 4mm;
+  }
+
+  .tr-student-grid dt {
+    font-size: 7pt;
+  }
+
+  .tr-student-grid dd {
+    font-size: 9.5pt;
+  }
+
+  .tr-student-name dd {
+    font-size: 11.5pt;
+  }
+
+  .tr-passport {
+    width: 22mm;
+    height: 27mm;
+    font-size: 6.5pt;
+  }
+
+  .tr-document[data-density="dense"] .tr-passport,
+  .tr-document[data-density="tight"] .tr-passport {
+    width: 17mm;
+    height: 21mm;
+  }
+
+  .tr-performance {
+    margin-top: 3mm;
+  }
+
+  .tr-table thead {
+    display: table-header-group;
+  }
+
+  .tr-table thead th {
+    padding: 1.6mm 1.5mm;
+    font-size: 8pt;
+  }
+
+  .tr-table thead th small {
+    font-size: 7pt;
+  }
+
+  .tr-table tbody th,
+  .tr-table tbody td {
+    padding: var(--tr-row-pad) 1.5mm;
+  }
+
+  .tr-table tr {
+    break-inside: avoid;
+  }
+
+  .tr-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2mm;
+    margin-top: 3mm;
+  }
+
+  .tr-summary > div {
+    padding: 1.2mm 2.5mm;
+  }
+
+  .tr-summary span {
+    font-size: 7pt;
+  }
+
+  .tr-summary strong {
+    font-size: 13pt;
+  }
+
+  .tr-key {
+    margin-top: 2mm;
+    gap: 0 4mm;
+    font-size: 7.5pt;
+  }
+
+  .tr-notes {
+    margin-top: 2mm;
+    padding: 1.2mm 2mm;
+    font-size: 7.5pt;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .tr-comments {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3mm;
+    margin-top: 3mm;
+  }
+
+  .tr-comment {
+    padding: 2mm 3mm 1.5mm;
+  }
+
+  .tr-comment h3 {
+    font-size: 8pt;
+  }
+
+  .tr-comment-space {
+    min-height: 16mm;
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(6mm - 0.25mm),
+      var(--tr-line) calc(6mm - 0.25mm),
+      var(--tr-line) 6mm
+    );
+  }
+
+  .tr-document[data-density="compact"] .tr-comment-space {
+    min-height: 13mm;
+  }
+
+  .tr-document[data-density="dense"] .tr-comment-space {
+    min-height: 10mm;
+  }
+
+  .tr-document[data-density="tight"] .tr-comment-space {
+    min-height: 8mm;
+  }
+
+  .tr-signature {
+    margin-top: 2mm;
+    font-size: 7.5pt;
+  }
+
+  .tr-footer {
+    margin-top: 2mm;
+    font-size: 7.5pt;
+  }
+
+  .tr-document img {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

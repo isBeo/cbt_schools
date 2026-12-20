@@ -1,3 +1,4 @@
+
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
@@ -118,13 +119,14 @@ export default async function QuestionsPage() {
         questions={safeQuestions}
         isTeacher={isTeacher}
         assignments={assignmentPairs}
-      />
-
-      <BulkQuestionImport
-        classes={classes}
-        subjects={subjects}
-        isTeacher={isTeacher}
-        assignments={assignmentPairs}
+        bulkImport={
+          <BulkQuestionImport
+            classes={classes}
+            subjects={subjects}
+            isTeacher={isTeacher}
+            assignments={assignmentPairs}
+          />
+        }
       />
     </div>
   )

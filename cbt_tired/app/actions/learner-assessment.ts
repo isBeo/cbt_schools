@@ -107,15 +107,12 @@ async function validateComponentConfiguration(
   })
 
   const mode: ObjectiveExamMode = configuration?.objectiveExamMode ?? "MANUAL"
-
   const hasTheory = configuration?.hasTheory ?? true
   const usesCbtObjective = configuration?.usesCbtObjective ?? false
 
   const maximumScore = Number(component.maxScore)
   const weightPercentage = Number(component.weightPercentage)
 
-  // A fallback is valid only for a CBT-backed Objective component and
-  // only when this learner has no submitted CBT result for this component.
   if (manualObjectiveFallback) {
     const fallbackAllowed =
       mode === "CBT" || (mode === "CUSTOM" && usesCbtObjective)
@@ -127,8 +124,6 @@ async function validateComponentConfiguration(
     }
   }
 
-  // Custom assessments define their own marks and weights. Do not apply
-  // the standard 20/20, 40/40 or 60/60 Objective/Theory allocations.
   if (mode === "CUSTOM") {
     if (code === "Obj" && usesCbtObjective) {
       if (!manualObjectiveFallback) {
@@ -203,8 +198,6 @@ async function validateComponentConfiguration(
       )
     }
 
-    // A submitted CBT result always takes priority. Never combine it with
-    // a manual Objective score, even if a fallback flag was supplied.
     const submittedCbtResult = await tx.examAttempt.findFirst({
       where: {
         studentId,
@@ -335,6 +328,46 @@ async function validateCurrentAcademicPeriod(
   if (!activeSession || !activeTerm) {
     throw new Error(
       "Scores can only be entered for your school's current academic session and term."
+    )
+  }
+}
+
+/**
+ * Prevents any score changes after results have been finalized
+ * for the affected class, academic session and term.
+ *
+ * This check must remain inside the score-saving transaction.
+ */
+async function validateNoFinalizedTermResults(
+  tx: Prisma.TransactionClient,
+  {
+    schoolId,
+    classId,
+    sessionId,
+    termId,
+  }: {
+    schoolId: number
+    classId: number
+    sessionId: number
+    termId: number
+  }
+) {
+  const finalizedResult = await tx.termResult.findFirst({
+    where: {
+      schoolId,
+      classId,
+      sessionId,
+      termId,
+      status: "FINALIZED",
+    },
+    select: {
+      id: true,
+    },
+  })
+
+  if (finalizedResult) {
+    throw new Error(
+      "These term results have already been finalized. Assessment scores can no longer be changed."
     )
   }
 }
@@ -572,6 +605,13 @@ export async function saveLearnerAssessmentScore(
           termId: component.termId,
         })
 
+        await validateNoFinalizedTermResults(tx, {
+          schoolId: account.schoolId,
+          classId: component.classId,
+          sessionId: component.sessionId,
+          termId: component.termId,
+        })
+
         const maximumScore = Number(component.maxScore)
 
         if (score !== null && score > maximumScore) {
@@ -609,9 +649,6 @@ export async function saveLearnerAssessmentScore(
           score,
         })
 
-        // Any score change makes the class-period draft results stale.
-        // Remove only DRAFT results so the class must be recalculated;
-        // finalized results are never touched.
         await tx.termResult.deleteMany({
           where: {
             schoolId: account.schoolId,
@@ -748,9 +785,6 @@ export async function saveLearnerAssessmentScores(
           }
         }[] = []
 
-        // Validate the entire submission before writing anything.
-        // A failure at any point rolls back the complete transaction.
-
         for (const item of input.scores) {
           const component = await tx.assessmentComponent.findFirst({
             where: {
@@ -823,6 +857,13 @@ export async function saveLearnerAssessmentScores(
             termId: component.termId,
           })
 
+          await validateNoFinalizedTermResults(tx, {
+            schoolId: account.schoolId,
+            classId: component.classId,
+            sessionId: component.sessionId,
+            termId: component.termId,
+          })
+
           await validateTeacherAssignment(tx, {
             role: account.role,
             userId: account.userId,
@@ -853,12 +894,7 @@ export async function saveLearnerAssessmentScores(
           })
         }
 
-        // All submitted components have passed validation.
-        // Now write all scores and audit records in this transaction.
-
         for (const item of validatedItems) {
-          // The fallback flag has already been validated above. The score
-          // itself is stored in the same LearnerAssessmentScore record.
           await saveScoreRecord(tx, {
             schoolId: account.schoolId,
             userId: account.userId,
@@ -880,8 +916,6 @@ export async function saveLearnerAssessmentScores(
           })
         }
 
-        // Batch edits invalidate every draft in the affected class-period.
-        // This prevents stale class averages and rankings from being finalized.
         if (batchScope) {
           await tx.termResult.deleteMany({
             where: {
@@ -1143,6 +1177,7 @@ export async function saveSubjectAssessmentScores(
           },
           select: { id: true, firstName: true, lastName: true },
         })
+
         const learnerMap = new Map(
           learners.map((learner) => [learner.id, learner])
         )
@@ -1159,6 +1194,7 @@ export async function saveSubjectAssessmentScores(
         const componentIds = [
           ...new Set(input.scores.map((item) => item.assessmentComponentId)),
         ]
+
         const components = await tx.assessmentComponent.findMany({
           where: {
             id: { in: componentIds },
@@ -1181,6 +1217,7 @@ export async function saveSubjectAssessmentScores(
             templateComponent: { select: { code: true } },
           },
         })
+
         const componentMap = new Map(
           components.map((component) => [component.id, component])
         )
@@ -1192,8 +1229,10 @@ export async function saveSubjectAssessmentScores(
         }
 
         const first = components[0]
-        if (!first)
+
+        if (!first) {
           throw new Error("No active assessment components were selected.")
+        }
 
         for (const component of components) {
           if (
@@ -1212,10 +1251,18 @@ export async function saveSubjectAssessmentScores(
           termId: first.termId,
         })
 
+        await validateNoFinalizedTermResults(tx, {
+          schoolId: account.schoolId,
+          classId: input.classId,
+          sessionId: first.sessionId,
+          termId: first.termId,
+        })
+
         // Validate every submitted cell before writing any score.
         for (const item of input.scores) {
           const component = componentMap.get(item.assessmentComponentId)
           const learner = learnerMap.get(item.studentId)
+
           if (!component || !learner) {
             throw new Error(
               "A submitted score cell is outside the selected subject."
@@ -1224,7 +1271,7 @@ export async function saveSubjectAssessmentScores(
 
           if (item.score !== null && item.score > Number(component.maxScore)) {
             throw new Error(
-              `${learner.firstName} ${learner.lastName} ÔÇö ${component.name}: maximum score is ${Number(component.maxScore)}.`
+              `${learner.firstName} ${learner.lastName} — ${component.name}: maximum score is ${Number(component.maxScore)}.`
             )
           }
 
@@ -1278,12 +1325,14 @@ export async function saveSubjectAssessmentScores(
     )
 
     revalidateScoreEntryPaths()
+
     return {
       success: true,
       message: `${input.scores.length} subject score cell(s) saved successfully.`,
     }
   } catch (error) {
     console.error("Save subject assessment scores error:", error)
+
     return {
       success: false,
       message:
