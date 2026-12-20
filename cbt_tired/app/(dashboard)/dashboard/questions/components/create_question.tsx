@@ -1,5 +1,6 @@
 "use client"
 
+import type { ReactNode } from "react"
 import { useMemo, useState, useTransition, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import {
@@ -38,7 +39,11 @@ type Props = {
   questions: Question[]
   isTeacher: boolean
   assignments: string[]
+  bulkImport: ReactNode
+
 }
+
+const PAGE_SIZE = 10
 
 const emptyOptions = (): OptionInput[] =>
   Array.from({ length: 4 }, (_, index) => ({
@@ -53,6 +58,7 @@ export default function CreateQuestion({
   questions,
   isTeacher,
   assignments,
+  bulkImport,
 }: Props) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -64,6 +70,7 @@ export default function CreateQuestion({
   const [subjectId, setSubjectId] = useState("")
   const [options, setOptions] = useState<OptionInput[]>(emptyOptions())
   const [search, setSearch] = useState("")
+  const [currentPage, setCurrentPage] = useState(1)
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
 
@@ -75,15 +82,38 @@ export default function CreateQuestion({
     )
   }, [subjects, classId, isTeacher, assignments])
 
-  const filteredQuestions = questions.filter((question) => {
-    const term = search.toLowerCase()
+  const filteredQuestions = useMemo(() => {
+    const term = search.trim().toLowerCase()
 
-    return (
-      question.questionText.toLowerCase().includes(term) ||
-      question.className.toLowerCase().includes(term) ||
-      question.subjectName.toLowerCase().includes(term)
-    )
-  })
+    return questions.filter((question) => {
+      return (
+        question.questionText.toLowerCase().includes(term) ||
+        question.className.toLowerCase().includes(term) ||
+        question.subjectName.toLowerCase().includes(term)
+      )
+    })
+  }, [questions, search])
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredQuestions.length / PAGE_SIZE)
+  )
+
+  const safePage = Math.min(currentPage, totalPages)
+
+  const paginatedQuestions = useMemo(() => {
+    const startIndex = (safePage - 1) * PAGE_SIZE
+
+    return filteredQuestions.slice(startIndex, startIndex + PAGE_SIZE)
+  }, [filteredQuestions, safePage])
+
+  const firstItem =
+    filteredQuestions.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1
+
+  const lastItem = Math.min(
+    safePage * PAGE_SIZE,
+    filteredQuestions.length
+  )
 
   function resetForm() {
     setEditingId(null)
@@ -172,6 +202,7 @@ export default function CreateQuestion({
           setMessage("Question created successfully.")
         }
 
+        setCurrentPage(1)
         resetForm()
         router.refresh()
       } catch (err) {
@@ -199,9 +230,36 @@ export default function CreateQuestion({
     })
   }
 
+  function renderOptions(question: Question, compact = false) {
+    return (
+      <div
+        className={
+          compact
+            ? "flex flex-wrap gap-x-3 gap-y-1"
+            : "grid gap-1 sm:grid-cols-2"
+        }
+      >
+        {question.options.map((option) => (
+          <span
+            key={option.id}
+            className={`text-xs ${
+              option.isCorrect
+                ? "font-medium text-green-700 dark:text-green-400"
+                : "text-muted-foreground"
+            }`}
+          >
+            {String.fromCharCode(64 + option.optionOrder)}.{" "}
+            {option.optionText}
+            {option.isCorrect && " ✓"}
+          </span>
+        ))}
+      </div>
+    )
+  }
+
   return (
-    <div className="space-y-8">
-      <section className="rounded-xl border bg-card p-5">
+    <div className="space-y-6">
+      <section className="rounded-xl border bg-card p-4 sm:p-5">
         <h2 className="mb-4 text-lg font-semibold">
           {editingId ? "Edit Question" : "Create New Question"}
         </h2>
@@ -347,20 +405,25 @@ export default function CreateQuestion({
         </form>
       </section>
 
-      <section className="space-y-4">
+      { bulkImport }
+
+      <section className="space-y-3">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-lg font-semibold">Saved Questions</h2>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {filteredQuestions.length} question(s) available
             </p>
           </div>
 
           <input
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value)
+              setCurrentPage(1)
+            }}
             placeholder="Search questions..."
-            className="rounded-lg border bg-background p-2.5 text-sm sm:w-72"
+            className="w-full rounded-lg border bg-background p-2.5 text-sm sm:w-72"
           />
         </div>
 
@@ -369,78 +432,179 @@ export default function CreateQuestion({
             No questions found. Create your first question above.
           </div>
         ) : (
-          <div className="space-y-3">
-            {filteredQuestions.map((question) => (
-              <article
-                key={question.id}
-                className="rounded-xl border bg-card p-4"
-              >
-                <div className="flex flex-col justify-between gap-3 sm:flex-row">
-                  <div className="space-y-2">
-                    <p className="font-medium">{question.questionText}</p>
-
-                    <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                      <span>{question.className}</span>
-                      <span>•</span>
-                      <span>{question.subjectName}</span>
-                      <span>•</span>
-                      <span>{question.marks} mark(s)</span>
-                    </div>
+          <>
+            {/* Mobile compact cards */}
+            <div className="space-y-2 md:hidden">
+              {paginatedQuestions.map((question) => (
+                <article
+                  key={question.id}
+                  className="rounded-lg border bg-card px-3 py-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 text-sm font-medium leading-snug">
+                      {question.questionText}
+                    </p>
+                    <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs font-medium">
+                      {question.marks} mark(s)
+                    </span>
                   </div>
 
-                  <div className="flex shrink-0 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => editQuestion(question)}
-                      disabled={isPending}
-                      className="rounded-lg border px-3 py-2 text-sm hover:bg-muted"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => archiveQuestion(question.id)}
-                      disabled={isPending}
-                      className="rounded-lg border border-destructive/30 px-3 py-2 text-sm text-destructive hover:bg-destructive/10"
-                    >
-                      Archive
-                    </button>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
+                    <span>{question.className}</span>
+                    <span>·</span>
+                    <span>{question.subjectName}</span>
                   </div>
-                </div>
 
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {question.options.map((option) => (
-                    <div
-                      key={option.id}
-                      className={`rounded-lg border p-2 text-sm ${
-                        option.isCorrect
-                          ? "border-green-500/40 bg-green-500/5"
-                          : "bg-muted/30"
-                      }`}
-                    >
-                      {String.fromCharCode(64 + option.optionOrder)}.{" "}
-                      {option.optionText}
-                      {option.isCorrect && (
-                        <span className="ml-2 text-xs font-medium text-green-600">
-                          Correct answer
-                        </span>
+                  <div className="mt-2 border-t pt-2">
+                    {renderOptions(question, true)}
+                  </div>
+
+                  <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2">
+                    <p className="min-w-0 truncate text-[11px] text-muted-foreground">
+                      {question.createdByName} ·{" "}
+                      {new Date(question.createdAt).toLocaleDateString(
+                        "en-GB",
+                        {
+                          day: "2-digit",
+                          month: "2-digit",
+                          year: "numeric",
+                          timeZone: "UTC",
+                        }
                       )}
-                    </div>
-                  ))}
-                </div>
+                    </p>
 
-                <p className="mt-3 text-xs text-muted-foreground">
-                  Created by {question.createdByName} ·{" "}
-                  {new Date(question.createdAt).toLocaleDateString("en-GB", {
-                    day: "2-digit",
-                    month: "2-digit",
-                    year: "numeric",
-                    timeZone: "UTC",
-                  })}
-                </p>
-              </article>
-            ))}
-          </div>
+                    <div className="flex shrink-0 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => editQuestion(question)}
+                        disabled={isPending}
+                        className="rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted disabled:opacity-50"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => archiveQuestion(question.id)}
+                        disabled={isPending}
+                        className="rounded-md border border-destructive/30 px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                      >
+                        Archive
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden overflow-hidden rounded-lg border md:block">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-muted/60 text-xs text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2.5 font-medium">Question</th>
+                      <th className="px-3 py-2.5 font-medium">Class</th>
+                      <th className="px-3 py-2.5 font-medium">Subject</th>
+                      <th className="px-3 py-2.5 font-medium">Marks</th>
+                      <th className="px-3 py-2.5 font-medium">Created by</th>
+                      <th className="px-3 py-2.5 text-right font-medium">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y">
+                    {paginatedQuestions.map((question) => (
+                      <tr key={question.id} className="align-top hover:bg-muted/20">
+                        <td className="max-w-md px-3 py-3">
+                          <p className="font-medium">{question.questionText}</p>
+                          <div className="mt-2">
+                            {renderOptions(question)}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          {question.className}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          {question.subjectName}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          {question.marks}
+                        </td>
+                        <td className="px-3 py-3">
+                          <p>{question.createdByName}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {new Date(question.createdAt).toLocaleDateString(
+                              "en-GB",
+                              {
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                                timeZone: "UTC",
+                              }
+                            )}
+                          </p>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => editQuestion(question)}
+                              disabled={isPending}
+                              className="rounded-md border px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => archiveQuestion(question.id)}
+                              disabled={isPending}
+                              className="rounded-md border border-destructive/30 px-2.5 py-1.5 text-xs text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                            >
+                              Archive
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Pagination */}
+            <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-muted-foreground">
+                Showing {firstItem}–{lastItem} of {filteredQuestions.length}
+              </p>
+
+              <div className="flex items-center justify-between gap-2 sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                  disabled={safePage === 1}
+                  className="rounded-lg border px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Previous
+                </button>
+
+                <span className="min-w-20 text-center text-xs text-muted-foreground">
+                  Page {safePage} of {totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCurrentPage((page) => Math.min(totalPages, page + 1))
+                  }
+                  disabled={safePage === totalPages}
+                  className="rounded-lg border px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </section>
     </div>

@@ -1,3 +1,4 @@
+
 "use client"
 
 import Link from "next/link"
@@ -15,7 +16,7 @@ type DraftResultRow = {
   id: number
   termResultId: number
   studentName: string
-  admissionNo: string
+  admissionNo: string | null
   className: string
   subjectId: number
   subjectName: string
@@ -61,7 +62,14 @@ function getPageItems(currentPage: number, totalPages: number) {
   }
 
   if (currentPage >= totalPages - 2) {
-    return [1, "ellipsis-start" as const, totalPages - 3, totalPages - 2, totalPages - 1, totalPages]
+    return [
+      1,
+      "ellipsis-start" as const,
+      totalPages - 3,
+      totalPages - 2,
+      totalPages - 1,
+      totalPages,
+    ]
   }
 
   return [
@@ -91,6 +99,48 @@ function StatusBadge({ status }: { status: DraftResultRow["status"] }) {
   )
 }
 
+/**
+ * The server supplies rows grouped by class.
+ * Keep that class grouping intact, then order each class by
+ * overall class position. Subject rows for the same learner
+ * remain together and are ordered by subject name.
+ *
+ * This changes display order only. It does not recalculate ranks.
+ */
+function sortRowsByClassRanking(rows: DraftResultRow[]) {
+  const classGroups: DraftResultRow[][] = []
+
+  for (const row of rows) {
+    const currentGroup = classGroups[classGroups.length - 1]
+
+    if (!currentGroup || currentGroup[0].className !== row.className) {
+      classGroups.push([row])
+    } else {
+      currentGroup.push(row)
+    }
+  }
+
+  return classGroups.flatMap((group) =>
+    [...group].sort((a, b) => {
+      if (a.classPosition === null && b.classPosition !== null) return 1
+      if (a.classPosition !== null && b.classPosition === null) return -1
+
+      if (
+        a.classPosition !== null &&
+        b.classPosition !== null &&
+        a.classPosition !== b.classPosition
+      ) {
+        return a.classPosition - b.classPosition
+      }
+
+      return (
+        a.studentName.localeCompare(b.studentName) ||
+        a.subjectName.localeCompare(b.subjectName)
+      )
+    })
+  )
+}
+
 export default function TermResultsTableClient({
   rows,
   componentHeaders,
@@ -102,18 +152,20 @@ export default function TermResultsTableClient({
   const filteredRows = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
 
-    if (!query) return rows
+    const matchingRows = query
+      ? rows.filter((row) =>
+          [
+            row.studentName,
+            row.admissionNo ?? "",
+            row.className,
+            row.subjectName,
+            row.grade,
+            row.remark,
+          ].some((value) => value.toLocaleLowerCase().includes(query))
+        )
+      : rows
 
-    return rows.filter((row) =>
-      [
-        row.studentName,
-        row.admissionNo,
-        row.className,
-        row.subjectName,
-        row.grade,
-        row.remark,
-      ].some((value) => value.toLocaleLowerCase().includes(query))
-    )
+    return sortRowsByClassRanking(matchingRows)
   }, [rows, search])
 
   const totalRows = filteredRows.length
@@ -153,6 +205,7 @@ export default function TermResultsTableClient({
             <span className="font-semibold text-foreground">{totalRows}</span>{" "}
             {totalRows === 1 ? "subject result" : "subject results"}
           </p>
+
           {search && (
             <button
               type="button"
@@ -178,6 +231,7 @@ export default function TermResultsTableClient({
               ? "Calculate term results for the selected academic period to see them here."
               : "Try a different student name, admission number or subject."}
           </p>
+
           {search && (
             <button
               type="button"
@@ -193,7 +247,6 @@ export default function TermResultsTableClient({
         </div>
       ) : (
         <>
-          {/* Mobile result cards */}
           <div className="grid gap-3 md:hidden">
             {visibleRows.map((row) => (
               <article
@@ -206,7 +259,7 @@ export default function TermResultsTableClient({
                       {row.studentName}
                     </h3>
                     <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-                      {row.admissionNo} · {row.className}
+                      {row.admissionNo ?? "No admission number"} · {row.className}
                     </p>
                   </div>
                   <StatusBadge status={row.status} />
@@ -217,8 +270,11 @@ export default function TermResultsTableClient({
                     <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                       Subject
                     </p>
-                    <p className="mt-0.5 truncate font-semibold">{row.subjectName}</p>
+                    <p className="mt-0.5 truncate font-semibold">
+                      {row.subjectName}
+                    </p>
                   </div>
+
                   <div className="shrink-0 text-right">
                     <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                       Grade
@@ -238,6 +294,7 @@ export default function TermResultsTableClient({
                       {formatScore(row.totalScore)}
                     </p>
                   </div>
+
                   <div className="rounded-xl bg-muted/50 p-2.5">
                     <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                       Average
@@ -246,9 +303,10 @@ export default function TermResultsTableClient({
                       {formatScore(row.percentage)}%
                     </p>
                   </div>
+
                   <div className="rounded-xl bg-muted/50 p-2.5">
                     <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-                      Position
+                      Subject position
                     </p>
                     <p className="mt-1 text-sm font-bold tabular-nums">
                       {row.subjectPosition ?? "—"}
@@ -260,6 +318,7 @@ export default function TermResultsTableClient({
                   <summary className="cursor-pointer px-3 py-2.5 text-xs font-semibold text-muted-foreground">
                     Assessment breakdown
                   </summary>
+
                   <div className="grid grid-cols-2 gap-2 border-t p-3">
                     {componentHeaders.map((header) => {
                       const component = row.componentResults.find(
@@ -289,8 +348,9 @@ export default function TermResultsTableClient({
                       {formatScore(row.termAverage)}%
                     </strong>
                   </span>
+
                   <span>
-                    Class position:{" "}
+                    Overall class position:{" "}
                     <strong className="text-foreground">
                       {row.classPosition ?? "—"} / {row.classPopulation}
                     </strong>
@@ -301,6 +361,7 @@ export default function TermResultsTableClient({
                   <p className="min-w-0 truncate text-xs text-muted-foreground">
                     {row.remark}
                   </p>
+
                   <Link
                     href={`/dashboard/results/term-reports/${row.termResultId}`}
                     className="shrink-0 text-xs font-semibold text-primary hover:underline"
@@ -312,7 +373,6 @@ export default function TermResultsTableClient({
             ))}
           </div>
 
-          {/* Desktop and tablet table */}
           <div className="hidden overflow-hidden rounded-2xl border bg-card shadow-sm md:block">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1050px] text-sm">
@@ -321,25 +381,50 @@ export default function TermResultsTableClient({
                     <th className="sticky left-0 z-10 bg-muted/95 px-3 py-3 text-left font-semibold">
                       Student
                     </th>
-                    <th className="px-3 py-3 text-left font-semibold">Subject</th>
+                    <th className="px-3 py-3 text-left font-semibold">
+                      Subject
+                    </th>
+
                     {componentHeaders.map((component) => (
-                      <th key={component.name} className="px-2 py-3 text-center font-semibold">
+                      <th
+                        key={component.name}
+                        className="px-2 py-3 text-center font-semibold"
+                      >
                         <div>{component.name}</div>
                         <div className="mt-0.5 text-[10px] font-normal text-muted-foreground">
-                          {formatScore(component.maxMarks)} marks · {formatScore(component.weight)}%
+                          {formatScore(component.maxMarks)} marks ·{" "}
+                          {formatScore(component.weight)}%
                         </div>
                       </th>
                     ))}
-                    <th className="px-3 py-3 text-center font-semibold">Total</th>
-                    <th className="px-3 py-3 text-center font-semibold">Average</th>
-                    <th className="px-3 py-3 text-center font-semibold">Grade</th>
-                    <th className="px-3 py-3 text-center font-semibold">Subject position</th>
-                    <th className="px-3 py-3 text-center font-semibold">Term average</th>
-                    <th className="px-3 py-3 text-center font-semibold">Class position</th>
-                    <th className="px-3 py-3 text-center font-semibold">Status</th>
-                    <th className="px-3 py-3 text-left font-semibold">Report</th>
+
+                    <th className="px-3 py-3 text-center font-semibold">
+                      Total
+                    </th>
+                    <th className="px-3 py-3 text-center font-semibold">
+                      Average
+                    </th>
+                    <th className="px-3 py-3 text-center font-semibold">
+                      Grade
+                    </th>
+                    <th className="px-3 py-3 text-center font-semibold">
+                      Subject position
+                    </th>
+                    <th className="px-3 py-3 text-center font-semibold">
+                      Term average
+                    </th>
+                    <th className="px-3 py-3 text-center font-semibold">
+                      Overall class position
+                    </th>
+                    <th className="px-3 py-3 text-center font-semibold">
+                      Status
+                    </th>
+                    <th className="px-3 py-3 text-left font-semibold">
+                      Report
+                    </th>
                   </tr>
                 </thead>
+
                 <tbody>
                   {visibleRows.map((row) => (
                     <tr
@@ -350,45 +435,62 @@ export default function TermResultsTableClient({
                         <div className="min-w-36">
                           <p className="font-semibold">{row.studentName}</p>
                           <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                            {row.admissionNo}
+                            {row.admissionNo ?? "No admission number"}
                           </p>
                         </div>
                       </td>
-                      <td className="px-3 py-3 font-medium">{row.subjectName}</td>
+
+                      <td className="px-3 py-3 font-medium">
+                        {row.subjectName}
+                      </td>
+
                       {componentHeaders.map((header) => {
                         const component = row.componentResults.find(
                           (item) => item.componentName === header.name
                         )
 
                         return (
-                          <td key={header.name} className="px-2 py-3 text-center tabular-nums">
-                            {component ? formatScore(component.normalizedScore) : "—"}
+                          <td
+                            key={header.name}
+                            className="px-2 py-3 text-center tabular-nums"
+                          >
+                            {component
+                              ? formatScore(component.normalizedScore)
+                              : "—"}
                           </td>
                         )
                       })}
+
                       <td className="px-3 py-3 text-center font-semibold tabular-nums">
                         {formatScore(row.totalScore)}
                       </td>
+
                       <td className="px-3 py-3 text-center font-semibold tabular-nums">
                         {formatScore(row.percentage)}%
                       </td>
+
                       <td className="px-3 py-3 text-center">
                         <span className="inline-flex min-w-10 justify-center rounded-lg bg-primary/10 px-2.5 py-1 font-bold text-primary">
                           {row.grade}
                         </span>
                       </td>
+
                       <td className="px-3 py-3 text-center tabular-nums">
                         {row.subjectPosition ?? "—"}
                       </td>
+
                       <td className="px-3 py-3 text-center tabular-nums">
                         {formatScore(row.termAverage)}%
                       </td>
+
                       <td className="px-3 py-3 text-center tabular-nums">
                         {row.classPosition ?? "—"} / {row.classPopulation}
                       </td>
+
                       <td className="px-3 py-3 text-center">
                         <StatusBadge status={row.status} />
                       </td>
+
                       <td className="px-3 py-3">
                         <Link
                           href={`/dashboard/results/term-reports/${row.termResultId}`}
@@ -415,6 +517,7 @@ export default function TermResultsTableClient({
               <strong className="text-foreground">{lastRow}</strong> of{" "}
               <strong className="text-foreground">{totalRows}</strong>
             </p>
+
             <label className="flex items-center gap-2">
               Rows per page
               <select
@@ -486,7 +589,8 @@ export default function TermResultsTableClient({
       )}
 
       <p className="text-xs text-muted-foreground">
-        Assessment marks and result summaries are displayed from the saved term-result snapshots.
+        Assessment marks and result summaries are displayed from the saved
+        term-result snapshots.
       </p>
     </div>
   )

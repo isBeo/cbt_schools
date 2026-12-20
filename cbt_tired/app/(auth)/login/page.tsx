@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useState, type FormEvent } from "react"
@@ -9,9 +10,12 @@ import { signIn, getSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
+type LoginType = "STAFF" | "STUDENT"
+
 export default function LoginPage() {
   const router = useRouter()
 
+  const [loginType, setLoginType] = useState<LoginType>("STAFF")
   const [email, setEmail] = useState("")
   const [schoolCode, setSchoolCode] = useState("")
   const [admissionNo, setAdmissionNo] = useState("")
@@ -19,15 +23,29 @@ export default function LoginPage() {
   const [error, setError] = useState("")
   const [isLoading, setIsLoading] = useState(false)
 
+  function changeLoginType(type: LoginType) {
+    setLoginType(type)
+    setError("")
+    setPassword("")
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError("")
     setIsLoading(true)
 
     try {
+      const credentials =
+        loginType === "STAFF"
+          ? { email: email.trim(), password }
+          : {
+              schoolCode: schoolCode.trim(),
+              admissionNo: admissionNo.trim(),
+              password,
+            }
+
       const result = await signIn("credentials", {
-        ...(email.trim() ? { email } : { schoolCode, admissionNo }),
-        password,
+        ...credentials,
         redirect: false,
       })
 
@@ -54,7 +72,7 @@ export default function LoginPage() {
 
   return (
     <main className="grid min-h-screen bg-background lg:grid-cols-2">
-      {/* Left branding panel */}
+      {/* Branding panel */}
       <section className="relative hidden min-h-screen overflow-hidden bg-slate-950 lg:flex">
         <Image
           src="/images/ace-schools-hero.jpg"
@@ -103,7 +121,6 @@ export default function LoginPage() {
       {/* Login panel */}
       <section className="flex min-h-screen items-center justify-center bg-background px-5 py-12 sm:px-8">
         <div className="w-full max-w-md">
-          {/* Mobile branding */}
           <div className="mb-10 text-center lg:hidden">
             <Link
               href="/"
@@ -114,8 +131,8 @@ export default function LoginPage() {
           </div>
 
           <div className="rounded-2xl border border-border bg-card p-7 shadow-xl shadow-black/5 sm:p-9">
-            <div className="mb-8 space-y-3">
-              <p className="text-sm font-semibold tracking-wider text-primary uppercase dark:text-primary">
+            <div className="mb-7 space-y-3">
+              <p className="text-sm font-semibold tracking-wider text-primary uppercase">
                 Account Access
               </p>
 
@@ -124,79 +141,104 @@ export default function LoginPage() {
               </h2>
 
               <p className="text-sm leading-6 text-muted-foreground">
-                Sign in to continue to your Ace-Schools account.
+                Choose how you want to sign in.
               </p>
             </div>
 
+            {/* Login type toggle */}
+            <div
+              className="mb-7 grid grid-cols-2 gap-2 rounded-xl bg-muted p-1.5"
+              role="group"
+              aria-label="Choose login type"
+            >
+              <Button
+                type="button"
+                variant={loginType === "STAFF" ? "default" : "ghost"}
+                className="h-11 font-semibold"
+                aria-pressed={loginType === "STAFF"}
+                onClick={() => changeLoginType("STAFF")}
+              >
+                Staff
+              </Button>
+
+              <Button
+                type="button"
+                variant={loginType === "STUDENT" ? "default" : "ghost"}
+                className="h-11 font-semibold"
+                aria-pressed={loginType === "STUDENT"}
+                onClick={() => changeLoginType("STUDENT")}
+              >
+                Students
+              </Button>
+            </div>
+
             <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Staff email */}
-              <div className="space-y-2">
-                <label
-                  htmlFor="email"
-                  className="text-sm font-semibold text-foreground"
-                >
-                  Staff Email
-                </label>
+              {loginType === "STAFF" ? (
+                <div className="space-y-2">
+                  <label
+                    htmlFor="email"
+                    className="text-sm font-semibold text-foreground"
+                  >
+                    Staff Email
+                  </label>
 
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="admin@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="h-11"
-                />
+                  <Input
+                    id="email"
+                    type="email"
+                    placeholder="admin@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="h-11"
+                    autoComplete="username"
+                    required
+                  />
 
-                <p className="text-xs text-muted-foreground">
-                  Staff members should enter their registered email address.
-                </p>
-              </div>
+                  <p className="text-xs text-muted-foreground">
+                    Enter your registered staff email address.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="schoolCode"
+                      className="text-sm font-semibold text-foreground"
+                    >
+                      School Code
+                    </label>
 
-              <div className="relative flex items-center">
-                <div className="flex-grow border-t border-border" />
-                <span className="mx-3 text-xs font-medium tracking-wider text-muted-foreground uppercase">
-                  Student login
-                </span>
-                <div className="flex-grow border-t border-border" />
-              </div>
+                    <Input
+                      id="schoolCode"
+                      placeholder="Enter school code"
+                      value={schoolCode}
+                      onChange={(e) => setSchoolCode(e.target.value)}
+                      className="h-11"
+                      autoComplete="organization"
+                      required
+                    />
+                  </div>
 
-              {/* Student school code */}
-              <div className="space-y-2">
-                <label
-                  htmlFor="schoolCode"
-                  className="text-sm font-semibold text-foreground"
-                >
-                  School Code
-                </label>
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="admissionNo"
+                      className="text-sm font-semibold text-foreground"
+                    >
+                      Admission Number
+                    </label>
 
-                <Input
-                  id="schoolCode"
-                  placeholder="Enter school code"
-                  value={schoolCode}
-                  onChange={(e) => setSchoolCode(e.target.value)}
-                  className="h-11"
-                />
-              </div>
+                    <Input
+                      id="admissionNo"
+                      placeholder="Enter admission number"
+                      value={admissionNo}
+                      onChange={(e) => setAdmissionNo(e.target.value)}
+                      className="h-11"
+                      autoComplete="username"
+                      required
+                    />
+                  </div>
+                </>
+              )}
 
-              {/* Student admission number */}
-              <div className="space-y-2">
-                <label
-                  htmlFor="admissionNo"
-                  className="text-sm font-semibold text-foreground"
-                >
-                  Admission Number
-                </label>
-
-                <Input
-                  id="admissionNo"
-                  placeholder="Enter admission number"
-                  value={admissionNo}
-                  onChange={(e) => setAdmissionNo(e.target.value)}
-                  className="h-11"
-                />
-              </div>
-
-              {/* Password */}
               <div className="space-y-2">
                 <label
                   htmlFor="password"
@@ -212,12 +254,16 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="h-11"
+                  autoComplete="current-password"
                   required
                 />
               </div>
 
               {error && (
-                <p className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
+                <p
+                  role="alert"
+                  className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive"
+                >
                   {error}
                 </p>
               )}
@@ -227,14 +273,18 @@ export default function LoginPage() {
                 className="h-12 w-full font-semibold"
                 disabled={isLoading}
               >
-                {isLoading ? "Signing in..." : "Sign In to Ace-Schools"}
+                {isLoading
+                  ? "Signing in..."
+                  : loginType === "STAFF"
+                    ? "Sign In as Staff"
+                    : "Sign In as Student"}
               </Button>
             </form>
 
             <div className="mt-7 border-t border-border pt-6 text-center">
               <Link
                 href="/"
-                className="text-sm font-medium text-muted-foreground transition hover:text-primary dark:hover:text-primary"
+                className="text-sm font-medium text-muted-foreground transition hover:text-primary"
               >
                 ← Back to homepage
               </Link>

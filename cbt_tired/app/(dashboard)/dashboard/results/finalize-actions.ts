@@ -683,7 +683,11 @@ export async function finalizeTermResults(input: FinalizeTermResultsInput) {
                 !closeEnough(Number(snapshot.allocatedMarks), maxScore) ||
                 !closeEnough(
                   Number(snapshot.normalizedScore),
-                  round2(earned)
+                  round2((earned / maxScore) * 100)
+                ) ||
+                !closeEnough(
+                  Number(snapshot.normalizedScore),
+                  round2((earned / maxScore) * 100)
                 ) ||
                 !closeEnough(Number(snapshot.weightedScore), round2(weighted))
               ) {
