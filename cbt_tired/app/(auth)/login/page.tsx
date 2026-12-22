@@ -70,8 +70,11 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-screen bg-background lg:grid-cols-2">
-      {/* Branding panel */}
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="grid min-h-screen bg-background outline-none lg:grid-cols-2"
+    >
       <section className="relative hidden min-h-screen overflow-hidden bg-slate-950 lg:flex">
         <Image
           src="/images/ace-schools-hero.jpg"
@@ -117,7 +120,6 @@ export default function LoginPage() {
         </div>
       </section>
 
-      {/* Login panel */}
       <section className="flex min-h-screen items-center justify-center bg-background px-5 py-12 sm:px-8">
         <div className="w-full max-w-md">
           <div className="mb-10 text-center lg:hidden">
@@ -144,7 +146,6 @@ export default function LoginPage() {
               </p>
             </div>
 
-            {/* Login type toggle */}
             <div
               className="mb-7 grid grid-cols-2 gap-2 rounded-xl bg-muted p-1.5"
               role="group"

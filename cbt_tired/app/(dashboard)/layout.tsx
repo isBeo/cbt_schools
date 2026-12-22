@@ -38,7 +38,11 @@ export default async function DashboardLayout({
         <SidebarInset>
           <DashBoardHeader />
 
-          <main className="min-w-0 flex-1 bg-background px-3 py-5 sm:px-5 lg:px-7 lg:py-7">
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="min-w-0 flex-1 bg-background px-3 py-5 outline-none sm:px-5 lg:px-7 lg:py-7"
+          >
             <div className="mx-auto w-full max-w-[1600px]">{children}</div>
           </main>
         </SidebarInset>
