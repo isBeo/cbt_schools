@@ -60,7 +60,11 @@ export default async function StudentExamsPage() {
   })
 
   return (
-    <main className="mx-auto max-w-3xl space-y-6 p-6">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="mx-auto max-w-3xl space-y-6 p-4 outline-none sm:p-6"
+    >
       <h1 className="text-2xl font-bold">Welcome, {student.firstName}</h1>
 
       <h2 className="font-semibold">Available Examinations</h2>
@@ -75,7 +79,7 @@ export default async function StudentExamsPage() {
 
           <Link
             href={`/exam/${exam.id}`}
-            className="mt-3 inline-block rounded bg-blue-600 px-4 py-2 text-white"
+            className="mt-3 inline-flex min-h-11 items-center rounded bg-blue-600 px-4 py-2 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             Start Exam
           </Link>
