@@ -76,7 +76,11 @@ export default async function ExamPage({ params }: Props) {
   const attempt = await startExam(exam.id)
 
   return (
-    <main className="mx-auto max-w-4xl p-6">
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="mx-auto max-w-4xl p-4 outline-none sm:p-6"
+    >
       <ExamForm
         exam={exam}
         duration={exam.durationMinutes}
