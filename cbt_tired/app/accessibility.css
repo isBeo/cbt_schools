@@ -23,7 +23,7 @@
     min-height: 2.75rem;
   }
 
-  button[data-slot="button"][data-size^="icon"] {
+  button[data-slot="button"][aria-label] {
     min-width: 2.75rem;
     min-height: 2.75rem;
   }
