@@ -262,6 +262,9 @@ export async function createDefaultAssessmentTemplate() {
  *
  * Any pair that already has assessment components is skipped.
  */
+
+
+
 export async function applyAssessmentTemplate() {
   const admin = await getSchoolAdmin()
 
@@ -292,36 +295,34 @@ export async function applyAssessmentTemplate() {
           }),
         ])
 
-        if (!currentSession || !currentTerm) {
+        if (
+          !currentSession ||
+          !currentTerm ||
+          currentTerm.sessionId !== currentSession.id
+        ) {
           return {
             success: false,
-            message: "Set the current academic session and term first.",
-          }
-        }
-
-        if (currentTerm.sessionId !== currentSession.id) {
-          return {
-            success: false,
-            message: "The current term does not belong to the current session.",
+            message: "Configure the current academic session and term first.",
           }
         }
 
         if (!template || template.components.length === 0) {
           return {
             success: false,
-            message: "Create an assessment template before applying it.",
+            message: "No active assessment template exists.",
           }
         }
 
         const totalWeight = template.components.reduce(
-          (total, component) => total + Number(component.weightPercentage),
+          (total, component) =>
+            total + Number(component.weightPercentage),
           0
         )
 
         if (Math.abs(totalWeight - 100) > 0.001) {
           return {
             success: false,
-            message: `The template weights must total 100%. Current total: ${totalWeight}%.`,
+            message: `Template weights must total 100%. Current total: ${totalWeight}%.`,
           }
         }
 
@@ -338,10 +339,9 @@ export async function applyAssessmentTemplate() {
           }
         }
 
-        // Only include assignments where both records belong to this school.
-        const assignments = await tx.classSubject.findMany({
+        // Match the Assessment Setup preview's assignment source.
+        const assignments = await tx.teacherAssignment.findMany({
           where: {
-            schoolId: admin.schoolId,
             class: { schoolId: admin.schoolId },
             subject: { schoolId: admin.schoolId },
           },
@@ -349,90 +349,211 @@ export async function applyAssessmentTemplate() {
             classId: true,
             subjectId: true,
           },
+          distinct: ["classId", "subjectId"],
         })
 
         if (assignments.length === 0) {
           return {
             success: false,
-            message: "No class-subject teacher assignments were found.",
+            message: "No teacher-assigned class-subject pairs were found.",
           }
         }
 
-        const existing = await tx.assessmentComponent.findMany({
+        const normalise = (value: string) =>
+          value.toLowerCase().replace(/[^a-z0-9]/g, "")
+
+        const componentKey = (value: string) => {
+          const key = normalise(value)
+
+          switch (key) {
+            case "1sttest":
+            case "firsttest":
+              return "FIRST_TEST"
+
+            case "2ndtest":
+            case "secondtest":
+              return "SECOND_TEST"
+
+            case "assignment":
+              return "ASSIGNMENT"
+
+            case "classactivities":
+              return "CLASS_ACTIVITIES"
+
+            case "obj":
+            case "objective":
+              return "OBJECTIVE"
+
+            case "theory":
+              return "THEORY"
+
+            default:
+              return key
+          }
+        }
+
+        const pairKey = (classId: number, subjectId: number) =>
+          `${classId}:${subjectId}`
+
+        // Retrieve all existing components in one database query.
+        const existingComponents = await tx.assessmentComponent.findMany({
           where: {
             schoolId: admin.schoolId,
             sessionId: currentSession.id,
             termId: currentTerm.id,
-          },
-          select: {
-            classId: true,
-            subjectId: true,
+            classId: {
+              in: [...new Set(assignments.map((item) => item.classId))],
+            },
+            subjectId: {
+              in: [...new Set(assignments.map((item) => item.subjectId))],
+            },
           },
         })
 
-        const existingPairs = new Set(
-          existing.map((item) => `${item.classId}:${item.subjectId}`)
-        )
+        // Group existing components by their exact class-subject pair.
+        const componentsByPair = new Map<
+          string,
+          typeof existingComponents
+        >()
 
-        const eligiblePairs = assignments.filter(
-          (pair) => !existingPairs.has(`${pair.classId}:${pair.subjectId}`)
-        )
+        for (const component of existingComponents) {
+          const key = pairKey(component.classId, component.subjectId)
+          const group = componentsByPair.get(key) ?? []
 
-        const skippedPairs = assignments.length - eligiblePairs.length
+          group.push(component)
+          componentsByPair.set(key, group)
+        }
 
-        if (eligiblePairs.length === 0) {
-          return {
-            success: true,
-            createdPairs: 0,
-            skippedPairs,
-            message:
-              "No new configurations were created. All assigned pairs already have assessment components.",
+        const updates = new Map<number, number[]>()
+
+        const componentsToCreate: Array<{
+          name: string
+          maxScore: (typeof template.components)[number]["maxScore"]
+          weightPercentage: (typeof template.components)[number]["weightPercentage"]
+          sortOrder: number
+          isActive: boolean
+          schoolId: number
+          classId: number
+          subjectId: number
+          sessionId: number
+          termId: number
+          templateComponentId: number
+        }> = []
+
+        let unmatched = 0
+
+        for (const pair of assignments) {
+          const existing =
+            componentsByPair.get(pairKey(pair.classId, pair.subjectId)) ?? []
+
+          // Preserve existing custom configurations.
+          if (existing.length === 0) {
+            for (const component of template.components) {
+              componentsToCreate.push({
+                name: component.name,
+                maxScore: component.maxScore,
+                weightPercentage: component.weightPercentage,
+                sortOrder: component.sortOrder,
+                isActive: true,
+                schoolId: admin.schoolId,
+                classId: pair.classId,
+                subjectId: pair.subjectId,
+                sessionId: currentSession.id,
+                termId: currentTerm.id,
+                templateComponentId: component.id,
+              })
+            }
+
+            continue
+          }
+
+          const matchedIds = new Set<number>()
+
+          for (const templateComponent of template.components) {
+            const templateKey = componentKey(templateComponent.code)
+            const templateNameKey = componentKey(templateComponent.name)
+
+            const match = existing.find(
+              (item) =>
+                !matchedIds.has(item.id) &&
+                (
+                  item.templateComponentId === templateComponent.id ||
+                  componentKey(item.name) === templateKey ||
+                  componentKey(item.name) === templateNameKey
+                )
+            )
+
+            if (!match) {
+              unmatched++
+              continue
+            }
+
+            matchedIds.add(match.id)
+
+            if (!match.templateComponentId) {
+              const ids = updates.get(templateComponent.id) ?? []
+              ids.push(match.id)
+              updates.set(templateComponent.id, ids)
+            }
           }
         }
 
-        const rows = eligiblePairs.flatMap((pair) =>
-          template.components.map((component) => ({
-            name: component.name,
-            maxScore: component.maxScore,
-            weightPercentage: component.weightPercentage,
-            sortOrder: component.sortOrder,
-            isActive: true,
-            schoolId: admin.schoolId,
-            classId: pair.classId,
-            subjectId: pair.subjectId,
-            sessionId: currentSession.id,
-            termId: currentTerm.id,
-            templateComponentId: component.id,
-          }))
-        )
+        // Link existing matching components in batches.
+        let linked = 0
 
-        await tx.assessmentComponent.createMany({ data: rows })
+        for (const [templateComponentId, ids] of updates) {
+          const updateResult = await tx.assessmentComponent.updateMany({
+            where: {
+              id: { in: ids },
+              schoolId: admin.schoolId,
+              templateComponentId: null,
+            },
+            data: { templateComponentId },
+          })
+
+          linked += updateResult.count
+        }
+
+        // Create all missing components in one database operation.
+        let created = 0
+
+        if (componentsToCreate.length > 0) {
+          const createResult = await tx.assessmentComponent.createMany({
+            data: componentsToCreate,
+            skipDuplicates: true,
+          })
+
+          created = createResult.count
+        }
 
         return {
           success: true,
-          createdPairs: eligiblePairs.length,
-          skippedPairs,
-          message: `Template applied to ${eligiblePairs.length} class-subject pair(s). ${skippedPairs} existing pair(s) skipped.`,
+          message:
+            `Template application completed. ${created} components created, ` +
+            `${linked} existing components linked, ` +
+            `${unmatched} unmatched components left unchanged.`,
         }
       },
       {
-        maxWait: 30_000,
-        timeout: 120_000,
+        maxWait: 15000,
+        timeout: 30000,
       }
     )
 
     revalidatePath(route)
+    revalidatePath("/dashboard/results/score-entry/subject")
+
     return result
   } catch (error) {
     console.error("applyAssessmentTemplate:", error)
 
     return {
       success: false,
-      message:
-        "Unable to apply the template. No partial application was intended; check the database and try again.",
+      message: "Unable to apply the assessment template. Please try again.",
     }
   }
 }
+
 
 
 export async function resetCurrentTermAssessments(

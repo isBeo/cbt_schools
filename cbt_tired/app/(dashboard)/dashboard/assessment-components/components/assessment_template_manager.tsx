@@ -1,6 +1,8 @@
+
 "use client"
 
 import { useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
 import {
   applyAssessmentTemplate,
   createDefaultAssessmentTemplate,
@@ -40,10 +42,14 @@ export default function AssessmentTemplateManager({
   pairs,
   hasCurrentSession,
 }: Props) {
+  const router = useRouter()
+
   const [message, setMessage] = useState("")
   const [isPending, startTransition] = useTransition()
 
-  const readyPairs = pairs.filter((pair) => pair.existingComponentCount === 0)
+  const readyPairs = pairs.filter(
+    (pair) => pair.existingComponentCount === 0
+  )
 
   const skippedPairs = pairs.length - readyPairs.length
 
@@ -51,30 +57,47 @@ export default function AssessmentTemplateManager({
     setMessage("")
 
     startTransition(async () => {
-      const result = await createDefaultAssessmentTemplate()
-      setMessage(result.message)
+      try {
+        const result = await createDefaultAssessmentTemplate()
 
-      if (result.success) {
-        window.location.reload()
+        setMessage(result.message)
+
+        if (result.success) {
+          router.refresh()
+        }
+      } catch (error) {
+        console.error("Create assessment template:", error)
+        setMessage("Unable to create the assessment template.")
       }
     })
   }
 
   function handleApplyTemplate() {
+    if (readyPairs.length === 0) {
+      setMessage("There are no unconfigured class-subject pairs to apply.")
+      return
+    }
+
     const confirmed = window.confirm(
-      `Apply this assessment template to ${readyPairs.length} unconfigured class-subject pair(s)? Existing configurations will be skipped.`
+      `Apply this assessment template to ${readyPairs.length} unconfigured class-subject pair(s)? Existing configurations will be preserved.`
     )
 
     if (!confirmed) return
 
-    setMessage("")
+    setMessage("Applying assessment template...")
 
     startTransition(async () => {
-      const result = await applyAssessmentTemplate()
-      setMessage(result.message)
+      try {
+        const result = await applyAssessmentTemplate()
 
-      if (result.success) {
-        window.location.reload()
+        setMessage(result.message)
+
+        if (result.success) {
+          router.refresh()
+        }
+      } catch (error) {
+        console.error("Apply assessment template:", error)
+        setMessage("Unable to apply the assessment template.")
       }
     })
   }
@@ -83,9 +106,10 @@ export default function AssessmentTemplateManager({
     <section className="space-y-5 rounded-xl border p-5">
       <div>
         <h2 className="text-lg font-semibold">Assessment Template</h2>
+
         <p className="mt-1 text-sm text-muted-foreground">
-          Configure the school's standard assessment structure once, then apply
-          it to eligible class-subject combinations.
+          Configure the school's standard assessment structure once, then
+          apply it to eligible class-subject combinations.
         </p>
       </div>
 
@@ -100,7 +124,9 @@ export default function AssessmentTemplateManager({
             disabled={isPending}
             onClick={handleCreateTemplate}
           >
-            {isPending ? "Creating..." : "Create Default Assessment Template"}
+            {isPending
+              ? "Creating..."
+              : "Create Default Assessment Template"}
           </Button>
         </div>
       ) : (
@@ -125,7 +151,9 @@ export default function AssessmentTemplateManager({
                     <tr key={component.id} className="border-t">
                       <td className="p-3">{component.name}</td>
                       <td className="p-3">{component.maxScore}</td>
-                      <td className="p-3">{component.weightPercentage}%</td>
+                      <td className="p-3">
+                        {component.weightPercentage}%
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -143,7 +171,9 @@ export default function AssessmentTemplateManager({
           </div>
 
           <div className="space-y-2">
-            <h3 className="font-medium">Class-subject application preview</h3>
+            <h3 className="font-medium">
+              Class-subject application preview
+            </h3>
 
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-lg border p-3">
@@ -154,24 +184,28 @@ export default function AssessmentTemplateManager({
               </div>
 
               <div className="rounded-lg border p-3">
-                <p className="text-2xl font-semibold">{readyPairs.length}</p>
+                <p className="text-2xl font-semibold">
+                  {readyPairs.length}
+                </p>
                 <p className="text-xs text-muted-foreground">
                   Eligible for application
                 </p>
               </div>
 
               <div className="rounded-lg border p-3">
-                <p className="text-2xl font-semibold">{skippedPairs}</p>
+                <p className="text-2xl font-semibold">
+                  {skippedPairs}
+                </p>
                 <p className="text-xs text-muted-foreground">
-                  Existing configurations to skip
+                  Existing configurations to preserve
                 </p>
               </div>
             </div>
 
             {pairs.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No class-subject teacher assignments were found. Assign teachers
-                to classes and subjects before applying this template.
+                No class-subject teacher assignments were found. Assign
+                teachers to classes and subjects before applying this template.
               </p>
             ) : (
               <div className="max-h-80 overflow-auto rounded-lg border">
@@ -199,7 +233,7 @@ export default function AssessmentTemplateManager({
                             </span>
                           ) : (
                             <span className="text-amber-600">
-                              Skip ({pair.existingComponentCount} existing)
+                              Preserve ({pair.existingComponentCount} existing)
                             </span>
                           )}
                         </td>
@@ -215,7 +249,9 @@ export default function AssessmentTemplateManager({
             <Button
               type="button"
               disabled={
-                isPending || !hasCurrentSession || readyPairs.length === 0
+                isPending ||
+                !hasCurrentSession ||
+                readyPairs.length === 0
               }
               onClick={handleApplyTemplate}
             >
@@ -226,8 +262,8 @@ export default function AssessmentTemplateManager({
 
             {!hasCurrentSession && (
               <p className="text-sm text-amber-600">
-                Configure the current academic session and term before applying
-                the template.
+                Configure the current academic session and term before
+                applying the template.
               </p>
             )}
           </div>
@@ -235,7 +271,11 @@ export default function AssessmentTemplateManager({
       )}
 
       {message && (
-        <p aria-live="polite" className="text-sm font-medium">
+        <p
+          aria-live="polite"
+          role="status"
+          className="rounded-lg border bg-muted/40 p-3 text-sm font-medium"
+        >
           {message}
         </p>
       )}

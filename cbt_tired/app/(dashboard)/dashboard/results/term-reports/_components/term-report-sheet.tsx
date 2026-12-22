@@ -101,10 +101,7 @@ export default function TermReportSheet({
   })
 
   return (
-    <article
-      className="tr-document"
-      data-density={density}
-    >
+    <article className="tr-document" data-density={density}>
       <section className="tr-paper">
         {/* A. SCHOOL HEADER */}
         <header className="tr-header">
@@ -222,9 +219,7 @@ export default function TermReportSheet({
                     <th scope="row" className="tr-subject">
                       {row.subjectName}
                       {hasUnplaced && <sup className="tr-flag">†</sup>}
-                      {row.report.mismatch && (
-                        <sup className="tr-flag">!</sup>
-                      )}
+                      {row.report.mismatch && <sup className="tr-flag">!</sup>}
                     </th>
 
                     <td className="tr-num">
@@ -308,8 +303,7 @@ export default function TermReportSheet({
           <ul className="tr-key" aria-label="Grading key">
             {gradingScale.map((item) => (
               <li key={item.grade}>
-                <strong>{item.grade}</strong>{" "}
-                {formatMark(item.minPercentage)}–
+                <strong>{item.grade}</strong> {formatMark(item.minPercentage)}–
                 {formatMark(item.maxPercentage)}% {item.remark}
               </li>
             ))}

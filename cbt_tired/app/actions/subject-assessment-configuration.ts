@@ -1,3 +1,4 @@
+
 "use server"
 
 import { auth } from "@/auth"
@@ -161,7 +162,7 @@ export async function updateSubjectObjectiveConfiguration(
                 schoolId,
                 isCurrent: true,
               },
-              select: { id: true },
+              select: { id: true, name: true },
             }),
             tx.academicTerm.findFirst({
               where: {
@@ -170,7 +171,7 @@ export async function updateSubjectObjectiveConfiguration(
                 sessionId: input.sessionId,
                 isCurrent: true,
               },
-              select: { id: true },
+              select: { id: true, name: true },
             }),
           ])
 
@@ -220,8 +221,6 @@ export async function updateSubjectObjectiveConfiguration(
 
         const currentMode = existingConfiguration?.objectiveExamMode ?? "MANUAL"
 
-        // Standard modes always include Theory.
-        // The legacy hasTheory field is retained only for CUSTOM compatibility.
         const nextHasTheory =
           input.objectiveExamMode === "CUSTOM"
             ? (input.hasTheory ?? existingConfiguration?.hasTheory ?? true)
@@ -314,7 +313,6 @@ export async function updateSubjectObjectiveConfiguration(
 
           const objectiveEnabled = input.objectiveExamMode !== "NONE"
 
-          // Standard allocations are fixed. Theory cannot be disabled.
           const objectiveMaximum = objectiveEnabled ? 20 : 0
           const theoryMaximum = objectiveEnabled ? 40 : 60
 
@@ -381,10 +379,17 @@ export async function updateSubjectObjectiveConfiguration(
           )
         }
 
-        // Protect existing scores and examinations.
-        // Legacy ManualExam records are checked only for compatibility.
+        // Only CBT examinations with actual learner attempts are protected.
+        // Unused examinations and their questions/options remain untouched.
+        const cbtExamScope = {
+          classId: input.classId,
+          subjectId: input.subjectId,
+          session: academicSession.name,
+          term: academicTerm.name,
+        }
+
         for (const setting of changedComponents) {
-          const [learnerScores, linkedCbtExams, linkedManualScores] =
+          const [learnerScores, cbtExamsWithAttempts, linkedManualScores] =
             await Promise.all([
               tx.learnerAssessmentScore.findMany({
                 where: {
@@ -399,9 +404,11 @@ export async function updateSubjectObjectiveConfiguration(
               }),
               tx.exam.count({
                 where: {
-                  classId: input.classId,
-                  subjectId: input.subjectId,
+                  ...cbtExamScope,
                   assessmentComponentId: setting.id,
+                  attempts: {
+                    some: {},
+                  },
                 },
               }),
               tx.manualExamScore.findMany({
@@ -441,12 +448,12 @@ export async function updateSubjectObjectiveConfiguration(
           if (
             hasInvalidLearnerScore ||
             hasInvalidLegacyScore ||
-            (linkedCbtExams > 0 && !preservingCbtObjective)
+            (cbtExamsWithAttempts > 0 && !preservingCbtObjective)
           ) {
             const component = components.find((item) => item.id === setting.id)
 
             throw new Error(
-              `The "${component?.name ?? "assessment"}" component has existing scores or examinations that conflict with this configuration change. Review those records before proceeding. No records were deleted or changed.`
+              `The "${component?.name ?? "assessment"}" component has existing scores or examinations with learner attempts that conflict with this configuration change. Review those records before proceeding. No records were deleted or changed.`
             )
           }
         }
@@ -460,7 +467,7 @@ export async function updateSubjectObjectiveConfiguration(
           objectiveSourceChanged &&
           !changedComponents.some((component) => component.id === objective.id)
         ) {
-          const [manualScores, linkedCbtExams, linkedManualScores] =
+          const [manualScores, cbtExamsWithAttempts, linkedManualScores] =
             await Promise.all([
               tx.learnerAssessmentScore.count({
                 where: {
@@ -474,9 +481,11 @@ export async function updateSubjectObjectiveConfiguration(
               }),
               tx.exam.count({
                 where: {
-                  classId: input.classId,
-                  subjectId: input.subjectId,
+                  ...cbtExamScope,
                   assessmentComponentId: objective.id,
+                  attempts: {
+                    some: {},
+                  },
                 },
               }),
               tx.manualExamScore.count({
@@ -498,10 +507,10 @@ export async function updateSubjectObjectiveConfiguration(
           if (
             manualScores > 0 ||
             linkedManualScores > 0 ||
-            (linkedCbtExams > 0 && !nextUsesCbtObjective)
+            (cbtExamsWithAttempts > 0 && !nextUsesCbtObjective)
           ) {
             throw new Error(
-              "Existing Objective records conflict with the selected score source. Review those records before changing the source. No records were deleted or changed."
+              "Existing Objective records with learner scores or attempts conflict with the selected score source. Review those records before changing the source. No records were deleted or changed."
             )
           }
         }

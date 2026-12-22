@@ -106,24 +106,33 @@ export async function calculateTermResults(input: CalculateTermResultsInput) {
           )
         }
 
-        const classSubjects = await tx.classSubject.findMany({
-          where: {
-            schoolId,
-            classId: input.classId,
-            subject: {
-              is: { schoolId },
-            },
-          },
-          select: {
-            subjectId: true,
-            subject: {
-              select: { name: true },
-            },
-          },
-          orderBy: {
-            subject: { name: "asc" },
-          },
-        })
+        const assignedSubjects = await tx.teacherAssignment.findMany({
+  where: {
+    classId: input.classId,
+    class: {
+      schoolId,
+    },
+    subject: {
+      schoolId,
+    },
+  },
+  select: {
+    subjectId: true,
+    subject: {
+      select: {
+        name: true,
+      },
+    },
+  },
+  distinct: ["subjectId"],
+})
+
+const classSubjects = assignedSubjects
+  .map((item) => ({
+    subjectId: item.subjectId,
+    subject: item.subject,
+  }))
+  .sort((a, b) => a.subject.name.localeCompare(b.subject.name))
 
         if (classSubjects.length === 0) {
           throw new Error(

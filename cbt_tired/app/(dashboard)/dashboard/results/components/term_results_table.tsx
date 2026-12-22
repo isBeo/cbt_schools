@@ -188,11 +188,7 @@ export default async function TermResultsTable({
         method="GET"
         className="flex flex-col gap-3 rounded-2xl border bg-card p-3 shadow-sm sm:flex-row sm:items-end sm:p-4"
       >
-        <input
-          type="hidden"
-          name="classId"
-          value={validClassId ?? ""}
-        />
+        <input type="hidden" name="classId" value={validClassId ?? ""} />
 
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <label htmlFor="termSubjectId" className="text-sm font-medium">
@@ -203,7 +199,7 @@ export default async function TermResultsTable({
             id="termSubjectId"
             name="termSubjectId"
             defaultValue={validSubjectId?.toString() ?? ""}
-            className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring sm:max-w-sm"
+            className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm transition-shadow outline-none focus:ring-2 focus:ring-ring sm:max-w-sm"
           >
             <option value="">All subjects</option>
 
@@ -237,10 +233,7 @@ export default async function TermResultsTable({
         </p>
       </div>
 
-      <TermResultsTableClient
-        rows={rows}
-        componentHeaders={componentHeaders}
-      />
+      <TermResultsTableClient rows={rows} componentHeaders={componentHeaders} />
 
       {componentHeaders.length > 0 && (
         <p className="text-xs text-muted-foreground">

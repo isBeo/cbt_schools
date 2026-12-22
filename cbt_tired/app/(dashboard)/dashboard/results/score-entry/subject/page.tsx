@@ -1,11 +1,27 @@
+
 import Link from "next/link"
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { redirect } from "next/navigation"
 import { getCbtResults } from "@/lib/results/cbt-results"
 import SubjectScoreGrid from "../subject-score-grid"
+import SubjectAssessmentConfiguration from "./subject-assessment-configuration"
+import type { ObjectiveExamMode } from "@/app/actions/subject-assessment-configuration"
 
 type Source = "MANUAL" | "CBT" | "CBT_PENDING"
+
+type ConfigurationPanelData = {
+  objectiveExamMode: ObjectiveExamMode
+  usesCbtObjective: boolean
+  components: {
+    id: number
+    name: string
+    code: string | null
+    isActive: boolean
+    maxScore: number
+    weightPercentage: number
+  }[]
+}
 
 type Props = {
   searchParams: Promise<{ classId?: string; subjectId?: string }>
@@ -28,7 +44,9 @@ type GridData = {
   }[]
 }
 
-export default async function SubjectScoreEntryPage({ searchParams }: Props) {
+export default async function SubjectScoreEntryPage({
+  searchParams,
+}: Props) {
   const params = await searchParams
   const session = await auth()
   const role = session?.user?.role
@@ -89,31 +107,30 @@ export default async function SubjectScoreEntryPage({ searchParams }: Props) {
       ? (classes.find((item) => item.id === classId) ?? null)
       : null
 
+
   const subjects = selectedClass
-    ? await prisma.subject.findMany({
-        where: {
-          schoolId,
-          classSubjects: {
-            some: {
-              schoolId,
-              classId: selectedClass.id,
+    ? await prisma.teacherAssignment
+        .findMany({
+          where: {
+            classId: selectedClass.id,
+            class: { schoolId },
+            subject: { schoolId },
+            ...(role === "TEACHER" ? { teacherId: userId } : {}),
+          },
+          select: {
+            subject: {
+              select: { id: true, name: true },
             },
           },
-          ...(role === "TEACHER"
-            ? {
-                teacherAssignments: {
-                  some: {
-                    teacherId: userId,
-                    classId: selectedClass.id,
-                  },
-                },
-              }
-            : {}),
-        },
-        select: { id: true, name: true },
-        orderBy: { name: "asc" },
-      })
+          distinct: ["subjectId"],
+        })
+        .then((items) =>
+          items
+            .map((item) => item.subject)
+            .sort((a, b) => a.name.localeCompare(b.name))
+        )
     : []
+
 
   const subjectId = Number(params.subjectId)
 
@@ -123,10 +140,13 @@ export default async function SubjectScoreEntryPage({ searchParams }: Props) {
       : null
 
   const academicReady = Boolean(
-    currentSession && currentTerm && currentSession.id === currentTerm.sessionId
+    currentSession &&
+      currentTerm &&
+      currentSession.id === currentTerm.sessionId
   )
 
   let grid: GridData | null = null
+  let configurationPanel: ConfigurationPanelData | null = null
 
   if (
     selectedClass &&
@@ -135,7 +155,7 @@ export default async function SubjectScoreEntryPage({ searchParams }: Props) {
     currentTerm &&
     academicReady
   ) {
-    const [learners, configuration, components] = await Promise.all([
+    const [learners, configuration, allComponents] = await Promise.all([
       prisma.student.findMany({
         where: {
           schoolId,
@@ -174,13 +194,13 @@ export default async function SubjectScoreEntryPage({ searchParams }: Props) {
           subjectId: selectedSubject.id,
           sessionId: currentSession.id,
           termId: currentTerm.id,
-          isActive: true,
         },
         select: {
           id: true,
           name: true,
           maxScore: true,
           weightPercentage: true,
+          isActive: true,
           templateComponent: {
             select: { code: true },
           },
@@ -188,6 +208,33 @@ export default async function SubjectScoreEntryPage({ searchParams }: Props) {
         orderBy: { sortOrder: "asc" },
       }),
     ])
+
+    const objectiveMode: ObjectiveExamMode =
+      configuration?.objectiveExamMode ?? "MANUAL"
+
+    const objectiveUsesCbt =
+      objectiveMode === "CBT" ||
+      (objectiveMode === "CUSTOM" &&
+        (configuration?.usesCbtObjective ?? false))
+
+    // The configuration panel receives active and inactive components.
+    configurationPanel = {
+      objectiveExamMode: objectiveMode,
+      usesCbtObjective: configuration?.usesCbtObjective ?? false,
+      components: allComponents.map((component) => ({
+        id: component.id,
+        name: component.name,
+        code: component.templateComponent?.code ?? null,
+        isActive: component.isActive,
+        maxScore: Number(component.maxScore),
+        weightPercentage: Number(component.weightPercentage),
+      })),
+    }
+
+    // Only active components participate in score entry.
+    const components = allComponents.filter(
+      (component) => component.isActive
+    )
 
     const savedScores =
       learners.length > 0 && components.length > 0
@@ -220,12 +267,6 @@ export default async function SubjectScoreEntryPage({ searchParams }: Props) {
       ])
     )
 
-    const objectiveMode = configuration?.objectiveExamMode ?? "MANUAL"
-
-    const objectiveUsesCbt =
-      objectiveMode === "CBT" ||
-      (objectiveMode === "CUSTOM" && (configuration?.usesCbtObjective ?? false))
-
     const objective = components.find(
       (item) => item.templateComponent?.code === "Obj"
     )
@@ -248,83 +289,108 @@ export default async function SubjectScoreEntryPage({ searchParams }: Props) {
         },
       })
 
-      if (exams.length > 0) {
-        const results = await getCbtResults({
-          attempt: {
-            studentId: {
-              in: learners.map((learner) => learner.id),
-            },
-            student: {
-              schoolId,
-              classId: selectedClass.id,
-            },
-            exam: {
-              classId: selectedClass.id,
-              subjectId: selectedSubject.id,
-              class: { schoolId },
-            },
-          },
-        })
 
-        const examIds = new Set(exams.map((exam) => exam.id))
+if (exams.length > 0) {
+  const results = await getCbtResults({
+    attempt: {
+      studentId: {
+        in: learners.map((learner) => learner.id),
+      },
+      student: {
+        schoolId,
+        classId: selectedClass.id,
+      },
+      exam: {
+        classId: selectedClass.id,
+        subjectId: selectedSubject.id,
+        class: { schoolId },
+      },
+    },
+  })
 
-        const resultByLearner = new Map<number, Map<number, number>>()
+  // Only submitted CBT results count.
+  const submittedResults = results.filter(
+    (result) =>
+      result.attempt.status === "SUBMITTED" &&
+      result.attempt.submittedAt !== null
+  )
 
-        for (const result of results) {
-          const examId = result.attempt.exam.id
+  // Ignore examinations with no submitted results.
+  const resultBearingExamIds = new Set(
+    submittedResults.map((result) => result.attempt.exam.id)
+  )
 
-          if (!examIds.has(examId)) continue
+  const applicableExams = exams.filter((exam) =>
+    resultBearingExamIds.has(exam.id)
+  )
 
-          const studentId = result.attempt.student.id
+  const resultByLearner = new Map<number, Map<number, number>>()
 
-          const perLearner =
-            resultByLearner.get(studentId) ?? new Map<number, number>()
+  for (const result of submittedResults) {
+    const examId = result.attempt.exam.id
 
-          if (!perLearner.has(examId)) {
-            perLearner.set(examId, result.score)
-          }
+    if (!resultBearingExamIds.has(examId)) continue
 
-          resultByLearner.set(studentId, perLearner)
-        }
+    const studentId = result.attempt.student.id
 
-        for (const learner of learners) {
-          const learnerResults = resultByLearner.get(learner.id)
+    const perLearner =
+      resultByLearner.get(studentId) ?? new Map<number, number>()
 
-          if (
-            !learnerResults ||
-            exams.some((exam) => !learnerResults.has(exam.id))
-          ) {
-            continue
-          }
+    if (!perLearner.has(examId)) {
+      perLearner.set(examId, result.score)
+    }
 
-          const earned = exams.reduce(
-            (sum, exam) => sum + (learnerResults.get(exam.id) ?? 0),
-            0
-          )
+    resultByLearner.set(studentId, perLearner)
+  }
 
-          const possible = exams.reduce((sum, exam) => sum + exam.totalMarks, 0)
+  for (const learner of learners) {
+    if (applicableExams.length === 0) continue
 
-          const validScores = exams.every((exam) => {
-            const score = learnerResults.get(exam.id)
+    const learnerResults = resultByLearner.get(learner.id)
 
-            return score !== undefined && score >= 0 && score <= exam.totalMarks
-          })
+    if (
+      !learnerResults ||
+      applicableExams.some((exam) => !learnerResults.has(exam.id))
+    ) {
+      continue
+    }
 
-          if (
-            possible > 0 &&
-            validScores &&
-            earned >= 0 &&
-            earned <= possible
-          ) {
-            cbtScores.set(
-              learner.id,
-              Number(
-                ((earned / possible) * Number(objective.maxScore)).toFixed(2)
-              )
-            )
-          }
-        }
-      }
+    const earned = applicableExams.reduce(
+      (sum, exam) => sum + (learnerResults.get(exam.id) ?? 0),
+      0
+    )
+
+    const possible = applicableExams.reduce(
+      (sum, exam) => sum + exam.totalMarks,
+      0
+    )
+
+    const validScores = applicableExams.every((exam) => {
+      const score = learnerResults.get(exam.id)
+
+      return (
+        score !== undefined &&
+        score >= 0 &&
+        score <= exam.totalMarks
+      )
+    })
+
+    if (
+      possible > 0 &&
+      validScores &&
+      earned >= 0 &&
+      earned <= possible
+    ) {
+      cbtScores.set(
+        learner.id,
+        Number(
+          ((earned / possible) * Number(objective.maxScore)).toFixed(2)
+        )
+      )
+    }
+  }
+}
+
     }
 
     grid = {
@@ -487,6 +553,23 @@ export default async function SubjectScoreEntryPage({ searchParams }: Props) {
           </p>
         )}
       </section>
+
+      {selectedClass &&
+        selectedSubject &&
+        currentSession &&
+        currentTerm &&
+        academicReady &&
+        configurationPanel && (
+          <SubjectAssessmentConfiguration
+            classId={selectedClass.id}
+            subjectId={selectedSubject.id}
+            sessionId={currentSession.id}
+            termId={currentTerm.id}
+            objectiveExamMode={configurationPanel.objectiveExamMode}
+            usesCbtObjective={configurationPanel.usesCbtObjective}
+            components={configurationPanel.components}
+          />
+        )}
 
       {selectedClass &&
         selectedSubject &&

@@ -40,7 +40,6 @@ type Props = {
   isTeacher: boolean
   assignments: string[]
   bulkImport: ReactNode
-
 }
 
 const PAGE_SIZE = 10
@@ -110,10 +109,7 @@ export default function CreateQuestion({
   const firstItem =
     filteredQuestions.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1
 
-  const lastItem = Math.min(
-    safePage * PAGE_SIZE,
-    filteredQuestions.length
-  )
+  const lastItem = Math.min(safePage * PAGE_SIZE, filteredQuestions.length)
 
   function resetForm() {
     setEditingId(null)
@@ -248,8 +244,7 @@ export default function CreateQuestion({
                 : "text-muted-foreground"
             }`}
           >
-            {String.fromCharCode(64 + option.optionOrder)}.{" "}
-            {option.optionText}
+            {String.fromCharCode(64 + option.optionOrder)}. {option.optionText}
             {option.isCorrect && " ✓"}
           </span>
         ))}
@@ -405,7 +400,7 @@ export default function CreateQuestion({
         </form>
       </section>
 
-      { bulkImport }
+      {bulkImport}
 
       <section className="space-y-3">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -441,7 +436,7 @@ export default function CreateQuestion({
                   className="rounded-lg border bg-card px-3 py-2.5"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <p className="min-w-0 text-sm font-medium leading-snug">
+                    <p className="min-w-0 text-sm leading-snug font-medium">
                       {question.questionText}
                     </p>
                     <span className="shrink-0 rounded-md bg-muted px-2 py-1 text-xs font-medium">
@@ -515,20 +510,21 @@ export default function CreateQuestion({
 
                   <tbody className="divide-y">
                     {paginatedQuestions.map((question) => (
-                      <tr key={question.id} className="align-top hover:bg-muted/20">
+                      <tr
+                        key={question.id}
+                        className="align-top hover:bg-muted/20"
+                      >
                         <td className="max-w-md px-3 py-3">
                           <p className="font-medium">{question.questionText}</p>
-                          <div className="mt-2">
-                            {renderOptions(question)}
-                          </div>
+                          <div className="mt-2">{renderOptions(question)}</div>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3">
+                        <td className="px-3 py-3 whitespace-nowrap">
                           {question.className}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3">
+                        <td className="px-3 py-3 whitespace-nowrap">
                           {question.subjectName}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3">
+                        <td className="px-3 py-3 whitespace-nowrap">
                           {question.marks}
                         </td>
                         <td className="px-3 py-3">
@@ -545,7 +541,7 @@ export default function CreateQuestion({
                             )}
                           </p>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3">
+                        <td className="px-3 py-3 whitespace-nowrap">
                           <div className="flex justify-end gap-2">
                             <button
                               type="button"
@@ -581,7 +577,9 @@ export default function CreateQuestion({
               <div className="flex items-center justify-between gap-2 sm:justify-end">
                 <button
                   type="button"
-                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                  onClick={() =>
+                    setCurrentPage((page) => Math.max(1, page - 1))
+                  }
                   disabled={safePage === 1}
                   className="rounded-lg border px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40"
                 >

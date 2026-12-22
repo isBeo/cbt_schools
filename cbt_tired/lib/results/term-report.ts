@@ -160,7 +160,8 @@ export function buildSubjectRow(
   const tolerance = 0.005 * (components.length + 1) + 0.001
 
   return {
-    ca: caCount > 0 ? { earned: round2(caEarned), outOf: round2(caOutOf) } : null,
+    ca:
+      caCount > 0 ? { earned: round2(caEarned), outOf: round2(caOutOf) } : null,
     exam:
       examCount > 0
         ? { earned: round2(examEarned), outOf: round2(examOutOf) }

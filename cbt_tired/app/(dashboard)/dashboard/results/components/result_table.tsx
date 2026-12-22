@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useMemo, useState, type FormEvent } from "react"
@@ -216,8 +215,7 @@ export default function ResultTable({
       const student = result.attempt.student
       const exam = result.attempt.exam
 
-      const fullName =
-        `${student.firstName} ${student.lastName}`.toLowerCase()
+      const fullName = `${student.firstName} ${student.lastName}`.toLowerCase()
 
       return (
         fullName.includes(normalizedSearch) ||
@@ -238,8 +236,7 @@ export default function ResultTable({
     currentPage * pageSize
   )
 
-  const firstResult =
-    totalResults === 0 ? 0 : (currentPage - 1) * pageSize + 1
+  const firstResult = totalResults === 0 ? 0 : (currentPage - 1) * pageSize + 1
 
   const lastResult = Math.min(currentPage * pageSize, totalResults)
 
@@ -294,7 +291,7 @@ export default function ResultTable({
                 examId: "",
               }))
             }
-            className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring"
+            className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm transition-shadow outline-none focus:ring-2 focus:ring-ring"
           >
             <option value="">All classes</option>
 
@@ -321,7 +318,7 @@ export default function ResultTable({
                 examId: "",
               }))
             }
-            className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring"
+            className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm transition-shadow outline-none focus:ring-2 focus:ring-ring"
           >
             <option value="">All subjects</option>
 
@@ -347,7 +344,7 @@ export default function ResultTable({
                 examId: event.target.value,
               }))
             }
-            className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring"
+            className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm transition-shadow outline-none focus:ring-2 focus:ring-ring"
           >
             <option value="">All examinations</option>
 
@@ -393,7 +390,7 @@ export default function ResultTable({
               setPage(1)
             }}
             placeholder="Search student, admission no. or subject..."
-            className="h-11 w-full rounded-xl border border-input bg-background px-4 text-sm outline-none transition-shadow focus:ring-2 focus:ring-ring"
+            className="h-11 w-full rounded-xl border border-input bg-background px-4 text-sm transition-shadow outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
 
@@ -457,7 +454,7 @@ export default function ResultTable({
 
                   <div className="mt-4 grid grid-cols-2 gap-2">
                     <div className="rounded-xl bg-muted/50 p-3">
-                      <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                      <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                         Score
                       </p>
 
@@ -472,7 +469,7 @@ export default function ResultTable({
                     </div>
 
                     <div className="rounded-xl bg-muted/50 p-3">
-                      <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                      <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                         Percentage
                       </p>
 
@@ -494,16 +491,16 @@ export default function ResultTable({
 
                     <div className="grid grid-cols-2 gap-x-3 gap-y-3 border-t p-3">
                       <div className="min-w-0">
-                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                        <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                           Admission number
                         </p>
-                        <p className="mt-1 break-words text-sm font-medium">
+                        <p className="mt-1 text-sm font-medium break-words">
                           {student.admissionNo}
                         </p>
                       </div>
 
                       <div className="min-w-0">
-                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                        <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                           Class
                         </p>
                         <p className="mt-1 text-sm font-medium">
@@ -512,25 +509,25 @@ export default function ResultTable({
                       </div>
 
                       <div className="col-span-2 min-w-0">
-                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                        <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                           Examination
                         </p>
-                        <p className="mt-1 break-words text-sm font-medium">
+                        <p className="mt-1 text-sm font-medium break-words">
                           {exam.title}
                         </p>
                       </div>
 
                       <div className="min-w-0">
-                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                        <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                           Subject
                         </p>
-                        <p className="mt-1 break-words text-sm font-medium">
+                        <p className="mt-1 text-sm font-medium break-words">
                           {exam.subject.name}
                         </p>
                       </div>
 
                       <div className="min-w-0">
-                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                        <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                           Date recorded
                         </p>
                         <p className="mt-1 text-sm font-medium">
@@ -539,7 +536,7 @@ export default function ResultTable({
                       </div>
 
                       <div className="col-span-2 border-t pt-3">
-                        <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                        <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                           Grade remark
                         </p>
                         <p className="mt-1 text-sm">
@@ -571,14 +568,10 @@ export default function ResultTable({
                       Admission No.
                     </TableHead>
                     <TableHead className="font-semibold">Class</TableHead>
-                    <TableHead className="font-semibold">
-                      Examination
-                    </TableHead>
+                    <TableHead className="font-semibold">Examination</TableHead>
                     <TableHead className="font-semibold">Subject</TableHead>
                     <TableHead className="font-semibold">Score</TableHead>
-                    <TableHead className="font-semibold">
-                      Percentage
-                    </TableHead>
+                    <TableHead className="font-semibold">Percentage</TableHead>
                     <TableHead className="font-semibold">Grade</TableHead>
                     <TableHead className="font-semibold">Date</TableHead>
                   </TableRow>
@@ -604,9 +597,7 @@ export default function ResultTable({
 
                         <TableCell>{student.class.name}</TableCell>
 
-                        <TableCell className="min-w-40">
-                          {exam.title}
-                        </TableCell>
+                        <TableCell className="min-w-40">{exam.title}</TableCell>
 
                         <TableCell>{exam.subject.name}</TableCell>
 
@@ -639,7 +630,7 @@ export default function ResultTable({
                           </span>
                         </TableCell>
 
-                        <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                        <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
                           {formatDate(result.generatedAt)}
                         </TableCell>
                       </TableRow>

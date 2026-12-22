@@ -1,4 +1,3 @@
-
 "use client"
 
 import Link from "next/link"
@@ -196,7 +195,7 @@ export default function TermResultsTableClient({
               setPage(1)
             }}
             placeholder="Search student, admission no. or subject..."
-            className="h-11 w-full rounded-xl border border-input bg-background px-4 text-sm outline-none transition-shadow duration-200 placeholder:text-muted-foreground focus:ring-2 focus:ring-ring motion-reduce:transition-none sm:max-w-md"
+            className="h-11 w-full rounded-xl border border-input bg-background px-4 text-sm transition-shadow duration-200 outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring motion-reduce:transition-none sm:max-w-md"
           />
         </div>
 
@@ -224,7 +223,9 @@ export default function TermResultsTableClient({
       {totalRows === 0 ? (
         <div className="rounded-2xl border border-dashed bg-muted/20 px-4 py-12 text-center">
           <p className="font-semibold">
-            {rows.length === 0 ? "No term results found" : "No matching results"}
+            {rows.length === 0
+              ? "No term results found"
+              : "No matching results"}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             {rows.length === 0
@@ -259,7 +260,8 @@ export default function TermResultsTableClient({
                       {row.studentName}
                     </h3>
                     <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
-                      {row.admissionNo ?? "No admission number"} · {row.className}
+                      {row.admissionNo ?? "No admission number"} ·{" "}
+                      {row.className}
                     </p>
                   </div>
                   <StatusBadge status={row.status} />
@@ -267,7 +269,7 @@ export default function TermResultsTableClient({
 
                 <div className="mt-4 flex items-start justify-between gap-3 border-t pt-3">
                   <div className="min-w-0">
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                       Subject
                     </p>
                     <p className="mt-0.5 truncate font-semibold">
@@ -276,7 +278,7 @@ export default function TermResultsTableClient({
                   </div>
 
                   <div className="shrink-0 text-right">
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                       Grade
                     </p>
                     <span className="mt-0.5 inline-flex min-w-10 justify-center rounded-lg bg-primary/10 px-2.5 py-1 text-sm font-bold text-primary">
@@ -287,7 +289,7 @@ export default function TermResultsTableClient({
 
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   <div className="rounded-xl bg-muted/50 p-2.5">
-                    <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                       Total
                     </p>
                     <p className="mt-1 text-sm font-bold tabular-nums">
@@ -296,7 +298,7 @@ export default function TermResultsTableClient({
                   </div>
 
                   <div className="rounded-xl bg-muted/50 p-2.5">
-                    <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                       Average
                     </p>
                     <p className="mt-1 text-sm font-bold tabular-nums">
@@ -305,7 +307,7 @@ export default function TermResultsTableClient({
                   </div>
 
                   <div className="rounded-xl bg-muted/50 p-2.5">
-                    <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <p className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                       Subject position
                     </p>
                     <p className="mt-1 text-sm font-bold tabular-nums">
@@ -429,7 +431,7 @@ export default function TermResultsTableClient({
                   {visibleRows.map((row) => (
                     <tr
                       key={row.id}
-                      className="border-b last:border-0 transition-colors duration-200 hover:bg-muted/35 motion-reduce:transition-none"
+                      className="border-b transition-colors duration-200 last:border-0 hover:bg-muted/35 motion-reduce:transition-none"
                     >
                       <td className="sticky left-0 z-[1] bg-card px-3 py-3">
                         <div className="min-w-36">
@@ -494,7 +496,7 @@ export default function TermResultsTableClient({
                       <td className="px-3 py-3">
                         <Link
                           href={`/dashboard/results/term-reports/${row.termResultId}`}
-                          className="whitespace-nowrap text-xs font-semibold text-primary hover:underline"
+                          className="text-xs font-semibold whitespace-nowrap text-primary hover:underline"
                         >
                           View report
                         </Link>
@@ -512,8 +514,7 @@ export default function TermResultsTableClient({
         <div className="flex flex-col gap-3 rounded-2xl border bg-card p-3 shadow-sm sm:p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground sm:justify-start sm:text-sm">
             <p aria-live="polite">
-              Showing{" "}
-              <strong className="text-foreground">{firstRow}</strong>–{" "}
+              Showing <strong className="text-foreground">{firstRow}</strong>–{" "}
               <strong className="text-foreground">{lastRow}</strong> of{" "}
               <strong className="text-foreground">{totalRows}</strong>
             </p>

@@ -1075,6 +1075,7 @@ type SaveSubjectAssessmentScoresInput = {
     studentId: number
     assessmentComponentId: number
     score: number | null
+    manualObjectiveFallback?: boolean
   }[]
 }
 
@@ -1276,10 +1277,11 @@ export async function saveSubjectAssessmentScores(
           }
 
           await validateComponentConfiguration(tx, {
-            schoolId: account.schoolId,
-            studentId: item.studentId,
-            component,
-          })
+  schoolId: account.schoolId,
+  studentId: item.studentId,
+  component,
+  manualObjectiveFallback: item.manualObjectiveFallback === true,
+})
         }
 
         for (const item of input.scores) {

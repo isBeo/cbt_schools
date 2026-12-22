@@ -1,4 +1,3 @@
-
 type Props = {
   sessionName: string | null
   termName: string | null
@@ -16,9 +15,9 @@ export default function AssessmentStructureMigration({
         </h2>
 
         <p className="mt-1 text-sm text-muted-foreground">
-          This historical migration is no longer available. Results
-          Compilation V1 now manages assessment configurations for each
-          class, subject, academic session and term.
+          This historical migration is no longer available. Results Compilation
+          V1 now manages assessment configurations for each class, subject,
+          academic session and term.
         </p>
       </div>
 
@@ -53,8 +52,8 @@ export default function AssessmentStructureMigration({
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
           Existing assessment components, learner scores, CBT examinations,
-          questions, attempts, submitted answers, CBT results and compiled
-          term results are not modified by this page.
+          questions, attempts, submitted answers, CBT results and compiled term
+          results are not modified by this page.
         </p>
       </div>
     </section>
