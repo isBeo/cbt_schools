@@ -46,6 +46,8 @@ model School {
   learnerAssessmentScores LearnerAssessmentScore[]
   classSubjects ClassSubject[]
 
+  reportAccentColor       String                   @default("#1D4ED8") @db.VarChar(7)
+
   subjectAssessmentConfigurations SubjectAssessmentConfiguration[]
 
   admissionSequences AdmissionSequence[]

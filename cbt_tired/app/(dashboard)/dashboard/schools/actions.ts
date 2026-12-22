@@ -93,3 +93,68 @@ export async function uploadSchoolLogo(formData: FormData) {
     }
   }
 }
+
+export async function updateSchoolReportAccentColor(color: string) {
+  try {
+    const session = await auth()
+
+    if (
+      !session?.user ||
+      session.user.role !== "SCHOOL_ADMIN" ||
+      !session.user.schoolId
+    ) {
+      return {
+        success: false,
+        message: "You are not authorized to update school branding.",
+      }
+    }
+
+    if (typeof color !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(color)) {
+      return {
+        success: false,
+        message: "Choose a valid six-digit hexadecimal colour.",
+      }
+    }
+
+    const schoolId = Number(session.user.schoolId)
+
+    if (!Number.isSafeInteger(schoolId) || schoolId <= 0) {
+      return {
+        success: false,
+        message: "Invalid school account.",
+      }
+    }
+
+    const school = await prisma.school.findUnique({
+      where: { id: schoolId },
+      select: { id: true },
+    })
+
+    if (!school) {
+      return {
+        success: false,
+        message: "School record not found.",
+      }
+    }
+
+    await prisma.school.update({
+      where: { id: schoolId },
+      data: { reportAccentColor: color.toUpperCase() },
+    })
+
+    revalidatePath("/dashboard/school-profile")
+    revalidatePath("/dashboard/results/term-reports/[termResultId]", "page")
+
+    return {
+      success: true,
+      message: "Report accent colour saved successfully.",
+    }
+  } catch (error) {
+    console.error("School report accent colour update error:", error)
+
+    return {
+      success: false,
+      message: "Unable to save the report accent colour. Please try again.",
+    }
+  }
+}

@@ -1,8 +1,10 @@
+
 import { redirect } from "next/navigation"
 
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { SchoolLogoUpload } from "./components/school-logo-upload"
+import { SchoolReportAccentPicker } from "./components/school-report-accent-picker"
 
 export default async function SchoolProfilePage() {
   const session = await auth()
@@ -24,6 +26,7 @@ export default async function SchoolProfilePage() {
       address: true,
       code: true,
       logoUrl: true,
+      reportAccentColor: true,
     },
   })
 
@@ -62,6 +65,8 @@ export default async function SchoolProfilePage() {
       </div>
 
       <SchoolLogoUpload currentLogoUrl={school.logoUrl} />
+
+      <SchoolReportAccentPicker currentColor={school.reportAccentColor} />
     </div>
   )
 }
