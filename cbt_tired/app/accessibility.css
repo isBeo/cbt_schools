@@ -1,0 +1,51 @@
+/* Ace-Schools accessibility baseline.
+   Keep these rules separate from the visual design tokens so they can be
+   reviewed and tested without disturbing report and dashboard styling. */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+@media (max-width: 639px) {
+  body {
+    font-size: 1rem;
+  }
+
+  button[data-slot="button"] {
+    min-height: 2.75rem;
+  }
+
+  button[data-slot="button"][data-size^="icon"] {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+
+  .exam-accessible {
+    font-size: 1rem;
+  }
+
+  .exam-accessible [data-exam-option] {
+    min-height: 3rem;
+    padding: 0.875rem;
+  }
+
+  .exam-accessible [data-question-nav] {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
