@@ -4,9 +4,10 @@
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/lib/generated/prisma/client"
-import type { ObjectiveExamMode } from "@/lib/results/types"
-export type { ObjectiveExamMode } from "@/lib/results/types"
 import { revalidatePath } from "next/cache"
+import type { ObjectiveExamMode } from "@/lib/results/types"
+
+export type { ObjectiveExamMode } from "@/lib/results/types"
 
 type ComponentSetting = {
   id: number
