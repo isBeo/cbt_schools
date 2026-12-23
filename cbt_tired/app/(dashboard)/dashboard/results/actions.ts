@@ -784,11 +784,6 @@ export async function calculateTermResults(input: CalculateTermResultsInput) {
             classSubjects.find((item) => item.subjectId === subjectId)?.subject
               .name ?? `Subject ${subjectId}`
 
-          const mode = objectiveModeBySubject.get(subjectId)!
-
-          const usesCbtObjective =
-            configurationBySubject.get(subjectId)?.usesCbtObjective ?? false
-
           for (const student of students) {
             const learnerName = `${student.firstName} ${student.lastName}`
 
@@ -987,8 +982,6 @@ export async function calculateTermResults(input: CalculateTermResultsInput) {
           const subjectComponents = componentsBySubject.get(subjectId)!
 
           const subjectName = subjectComponents[0].subject.name
-
-          const mode = objectiveModeBySubject.get(subjectId)!
 
           const studentScores = new Map<
             number,
