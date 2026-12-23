@@ -3,6 +3,8 @@
 import { auth } from "@/auth"
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@/lib/generated/prisma/client"
+import type { AssessmentConfiguration, ObjectiveAssessmentResolution, SubjectSelection } from "@/lib/results/types"
+import { resolveObjectiveAssessment } from "@/lib/results/rules/assessment-rules"
 import { revalidatePath } from "next/cache"
 
 type CalculateTermResultsInput = {
@@ -106,33 +108,53 @@ export async function calculateTermResults(input: CalculateTermResultsInput) {
           )
         }
 
-        const assignedSubjects = await tx.teacherAssignment.findMany({
-  where: {
-    classId: input.classId,
-    class: {
-      schoolId,
-    },
-    subject: {
-      schoolId,
-    },
-  },
-  select: {
-    subjectId: true,
-    subject: {
-      select: {
-        name: true,
-      },
-    },
-  },
-  distinct: ["subjectId"],
-})
+        const subjectSelection: SubjectSelection = {
+          source: "CLASS_SUBJECTS",
+          records: await tx.classSubject.findMany({
+            where: {
+              schoolId,
+              classId: input.classId,
+              subject: { schoolId },
+            },
+            include: {
+              subject: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+            },
+          }),
+        }
 
-const classSubjects = assignedSubjects
-  .map((item) => ({
-    subjectId: item.subjectId,
-    subject: item.subject,
-  }))
-  .sort((a, b) => a.subject.name.localeCompare(b.subject.name))
+        const classSubjects = (() => {
+          switch (subjectSelection.source) {
+            case "CLASS_SUBJECTS":
+              return subjectSelection.records
+                .map((record) => ({
+                  subjectId: record.subjectId,
+                  subject: record.subject,
+                }))
+                .sort((a, b) =>
+                  a.subject.name.localeCompare(b.subject.name)
+                )
+
+            case "TEACHER_ASSIGNMENTS":
+              return subjectSelection.records
+                .map((record) => ({
+                  subjectId: record.subjectId,
+                  subject: record.subject,
+                }))
+                .sort((a, b) =>
+                  a.subject.name.localeCompare(b.subject.name)
+                )
+
+            default: {
+              const exhaustiveCheck: never = subjectSelection
+              return exhaustiveCheck
+            }
+          }
+        })()
 
         if (classSubjects.length === 0) {
           throw new Error(
@@ -269,6 +291,10 @@ const classSubjects = assignedSubjects
           number,
           "CBT" | "MANUAL" | "NONE" | "CUSTOM"
         >()
+        const objectiveResolutionBySubject = new Map<
+          number,
+          ObjectiveAssessmentResolution
+        >()
 
         for (const subjectId of subjectIds) {
           const subjectComponents = allComponentsBySubject.get(subjectId) ?? []
@@ -316,6 +342,51 @@ const classSubjects = assignedSubjects
 
           const activeComponents = subjectComponents.filter(
             (component) => component.isActive
+          )
+
+          const assessmentConfiguration: AssessmentConfiguration = (() => {
+            switch (mode) {
+              case "CBT":
+                return {
+                  objectiveExamMode: "CBT",
+                  usesCbtObjective: true,
+                  hasTheory: configuration.hasTheory,
+                }
+              case "MANUAL":
+                return {
+                  objectiveExamMode: "MANUAL",
+                  usesCbtObjective: false,
+                  hasTheory: configuration.hasTheory,
+                }
+              case "NONE":
+                return {
+                  objectiveExamMode: "NONE",
+                  usesCbtObjective: false,
+                  hasTheory: configuration.hasTheory,
+                }
+              case "CUSTOM":
+                return {
+                  objectiveExamMode: "CUSTOM",
+                  usesCbtObjective: configuration.usesCbtObjective,
+                  hasTheory: configuration.hasTheory,
+                }
+              default: {
+                const exhaustiveCheck: never = mode
+                throw new Error(
+                  `Unsupported assessment mode: ${exhaustiveCheck}`
+                )
+              }
+            }
+          })()
+
+          objectiveResolutionBySubject.set(
+            subjectId,
+            resolveObjectiveAssessment(
+              assessmentConfiguration,
+              activeComponents.some(
+                (component) => component.templateComponent?.code === "Obj"
+              )
+            )
           )
 
           const invalidInactiveComponent = subjectComponents.find(
@@ -377,7 +448,9 @@ const classSubjects = assignedSubjects
                 )
               }
 
-              const objectiveExams = objectiveComponents[0].exams
+              const objectiveExams = objectiveComponents[0].exams.filter(
+                (exam) => exam.replacedByExamId === null
+              )
 
               if (objectiveExams.length === 0) {
                 throw new Error(
@@ -558,7 +631,9 @@ const classSubjects = assignedSubjects
             }
 
             if (mode === "CBT") {
-              const objectiveExams = objectiveComponent.exams
+              const objectiveExams = objectiveComponent.exams.filter(
+                (exam) => exam.replacedByExamId === null
+              )
 
               if (objectiveExams.length === 0) {
                 throw new Error(
@@ -722,7 +797,8 @@ const classSubjects = assignedSubjects
 
               const isCbtObjective =
                 code === "Obj" &&
-                (mode === "CBT" || (mode === "CUSTOM" && usesCbtObjective))
+                objectiveResolutionBySubject.get(subjectId)?.source ===
+                  "CBT_RESULT"
 
               if (isCbtObjective) {
                 // Use the latest valid submitted CBT result.
@@ -956,9 +1032,8 @@ const classSubjects = assignedSubjects
 
               const isCbtObjective =
                 code === "Obj" &&
-                (mode === "CBT" ||
-                  (mode === "CUSTOM" &&
-                    configurationBySubject.get(subjectId)?.usesCbtObjective))
+                objectiveResolutionBySubject.get(subjectId)?.source ===
+                  "CBT_RESULT"
 
               if (isCbtObjective) {
                 const selectedCbtResult =
