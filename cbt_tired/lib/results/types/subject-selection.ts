@@ -1,7 +1,4 @@
-import type {
-  ClassSubject,
-  TeacherAssignment,
-} from "@/lib/generated/prisma/client"
+import type { Prisma } from "@/lib/generated/prisma/client"
 
 /**
  * Explicitly records why a subject list was selected.
@@ -13,9 +10,13 @@ import type {
 export type SubjectSelection =
   | {
       source: "CLASS_SUBJECTS"
-      records: ClassSubject[]
+      records: Prisma.ClassSubjectGetPayload<{
+        include: { subject: { select: { id: true; name: true } } }
+      }>[]
     }
   | {
       source: "TEACHER_ASSIGNMENTS"
-      records: TeacherAssignment[]
+      records: Prisma.TeacherAssignmentGetPayload<{
+        include: { subject: { select: { id: true; name: true } } }
+      }>[]
     }
