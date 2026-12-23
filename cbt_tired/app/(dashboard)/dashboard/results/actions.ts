@@ -732,6 +732,20 @@ export async function calculateTermResults(input: CalculateTermResultsInput) {
             )
           }
 
+          const savedScore = Number(score.score)
+          const maximum = Number(component.maxScore)
+
+          if (
+            !Number.isFinite(savedScore) ||
+            !Number.isFinite(maximum) ||
+            savedScore < 0 ||
+            savedScore > maximum
+          ) {
+            throw new Error(
+              `A saved "${component.name}" score is outside its configured range of 0 to ${maximum}. Resolve the affected learner assessment score before calculating results.`
+            )
+          }
+
           const key = `${score.studentId}:${score.assessmentComponentId}`
 
           if (scoreByStudentAndComponent.has(key)) {
@@ -740,7 +754,7 @@ export async function calculateTermResults(input: CalculateTermResultsInput) {
             )
           }
 
-          scoreByStudentAndComponent.set(key, Number(score.score))
+          scoreByStudentAndComponent.set(key, savedScore)
         }
 
         const getGrade = (percentage: number) => {
