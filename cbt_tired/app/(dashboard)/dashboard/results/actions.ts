@@ -287,10 +287,6 @@ export async function calculateTermResults(input: CalculateTermResultsInput) {
 
         const componentsBySubject = new Map<number, Component[]>()
 
-        const objectiveModeBySubject = new Map<
-          number,
-          "CBT" | "MANUAL" | "NONE" | "CUSTOM"
-        >()
         const objectiveResolutionBySubject = new Map<
           number,
           ObjectiveAssessmentResolution
@@ -337,8 +333,6 @@ export async function calculateTermResults(input: CalculateTermResultsInput) {
               `${subjectName}: ${mode} mode cannot use CBT Objective scores. Correct the assessment configuration first.`
             )
           }
-
-          objectiveModeBySubject.set(subjectId, mode)
 
           const activeComponents = subjectComponents.filter(
             (component) => component.isActive
